@@ -2,9 +2,9 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<!-- v0.12.1: lista para la página pública (https): sin ?sala usa la sala de Cloudflare; la llave también puede ir después de # (no viaja al servidor de la página); sin dibujos de peces locales. v0.12: los dibujos de los avatares viajan por la sala: el jugador los pide ("pide") y la Arena manda en pedazos ("dibujo") solo los de la pelea actual. Así la página pública no guarda ningún dibujo. ?dibujos=sala lo fuerza para probar en casa. v0.11: ESCUDO (mantener L / C, LB-RB-gatillos o el botón ESCUDO): bloquea todo, se gasta y se rompe (queda mareado). v0.10: golpe arriba (arriba + GOLPE), pisotón (abajo + GOLPE en el aire) y barrida (abajo + GOLPE en el piso); ▲ en el celular. v0.9: escenario "piedra": losas delgadas de piedra con pasto (plataformas/*.png); ?escenario=vectores = v0.8.2, ?escenario=viejo = el original. v0.8.2: plataformas a la mitad de alto (mismo largo). v0.8.1: la isla grande es una sola línea de pasto y piedra. v0.8: plataformas e isla de piedra con pasto (piezas en escenario/; ?escenario=viejo = las de antes). v0.7: sala en Cloudflare (?sala=wss://...&llave=...) con "ping" cada 30 s. v0.6: botones táctiles para jugar desde el celular. v0.5: Arena en casa (sala local): la Arena manda "fotos" y recibe botones; ?modo=jugador dibuja y manda botones. v0.4: el público lanza peces, besos y abrazos. v0.3: todos contra todos + control humano. v0.1 (J6.1): prototipo de la Arena del Zonalverso. Pelea automática entre avatares de Stream Avatars. -->
+<!-- v0.13: zoom en el modo jugador: dos dedos fuera de los botones (o la rueda del ratón); la cámara sigue a tu luchador; doble toque fuera de los botones = vista completa. v0.12.1: lista para la página pública (https): sin ?sala usa la sala de Cloudflare; la llave también puede ir después de # (no viaja al servidor de la página); sin dibujos de peces locales. v0.12: los dibujos de los avatares viajan por la sala: el jugador los pide ("pide") y la Arena manda en pedazos ("dibujo") solo los de la pelea actual. Así la página pública no guarda ningún dibujo. ?dibujos=sala lo fuerza para probar en casa. v0.11: ESCUDO (mantener L / C, LB-RB-gatillos o el botón ESCUDO): bloquea todo, se gasta y se rompe (queda mareado). v0.10: golpe arriba (arriba + GOLPE), pisotón (abajo + GOLPE en el aire) y barrida (abajo + GOLPE en el piso); ▲ en el celular. v0.9: escenario "piedra": losas delgadas de piedra con pasto (plataformas/*.png); ?escenario=vectores = v0.8.2, ?escenario=viejo = el original. v0.8.2: plataformas a la mitad de alto (mismo largo). v0.8.1: la isla grande es una sola línea de pasto y piedra. v0.8: plataformas e isla de piedra con pasto (piezas en escenario/; ?escenario=viejo = las de antes). v0.7: sala en Cloudflare (?sala=wss://...&llave=...) con "ping" cada 30 s. v0.6: botones táctiles para jugar desde el celular. v0.5: Arena en casa (sala local): la Arena manda "fotos" y recibe botones; ?modo=jugador dibuja y manda botones. v0.4: el público lanza peces, besos y abrazos. v0.3: todos contra todos + control humano. v0.1 (J6.1): prototipo de la Arena del Zonalverso. Pelea automática entre avatares de Stream Avatars. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Zonalverso · Arena v0.12.1</title>
+<title>Zonalverso · Arena v0.13</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -1218,6 +1218,7 @@ function dibujar() {
   if (!pelea && particulas.length === 0) return;
   ctx.save();
   if (temblor > 0.5) ctx.translate(azar(-temblor, temblor) * 0.7, azar(-temblor, temblor) * 0.7);
+  if (cam.z > 1) { ctx.translate(W / 2, H / 2); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y); }   // v0.13: zoom del jugador (el marcador de abajo no se agranda)
   ctx.scale(ZOOM, ZOOM);   // v0.2: cámara alejada
   if (pelea) {
     const entrada = pelea.fase === "intro" ? limitar(pelea.t / 0.6, 0, 1) : pelea.fase === "final" ? 1 - limitar((pelea.t - 6) / 1, 0, 1) : 1;
@@ -1276,9 +1277,50 @@ const MAPA_TECLAS = { KeyA: "izq", ArrowLeft: "izq", KeyD: "der", ArrowRight: "d
 addEventListener("keydown", (e) => { const b = MAPA_TECLAS[e.code]; if (b) { teclas[b] = true; e.preventDefault(); } });
 addEventListener("keyup", (e) => { const b = MAPA_TECLAS[e.code]; if (b) { teclas[b] = false; e.preventDefault(); } });
 addEventListener("blur", () => { for (const b of BOTONES) teclas[b] = false; });
+// v0.13: zoom del jugador. z = cuánto se acerca (1 = toda la arena). Con tu luchador en la pelea, la cámara lo sigue.
+const CAMARA = { min: 1, max: 3, sigue: 6, dobleToqueMs: 320 };
+const cam = { z: 1, x: W / 2, y: H / 2 };
+function miLuchador() { return pelea && pelea.luchadores.find((f) => f.esMio && f.estado === "vivo"); }
+function ponerZoom(z) { cam.z = limitar(z, CAMARA.min, CAMARA.max); if (cam.z < 1.03) cam.z = 1; }
+function limitarCamara() {   // que nunca se vea fuera de la arena
+  const mw = W / (2 * cam.z), mh = H / (2 * cam.z);
+  cam.x = limitar(cam.x, mw, W - mw); cam.y = limitar(cam.y, mh, H - mh);
+}
+function actualizarCamara(dt) {
+  if (cam.z <= 1) { cam.x = W / 2; cam.y = H / 2; return; }
+  const f = miLuchador();
+  if (f) {
+    const k = Math.min(1, dt * CAMARA.sigue);
+    cam.x += (f.x * ZOOM - cam.x) * k; cam.y += ((f.y - f.alto / 2) * ZOOM - cam.y) * k;
+  }
+  limitarCamara();
+}
+if (MODO_JUGADOR) addEventListener("wheel", (e) => { ponerZoom(cam.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); limitarCamara(); e.preventDefault(); }, { passive: false });
 // v0.6: control táctil. Cada dedo se sigue por separado: se puede apretar SALTO y ▶ a la vez, o deslizar de ◀ a ▶.
 const tactilApretado = {};
 const dedos = new Map();   // dedo (pointerId) -> botón que está tocando
+// v0.13: dos dedos fuera de los botones = pellizco (acercar/alejar). Sin luchador propio, mover los dos dedos mueve la vista.
+const posDedos = new Map();   // dedo -> dónde está
+let pellizco = null, ultimoToqueLibre = { t: 0, x: 0, y: 0 };
+function revisarPellizco() {
+  const libres = [...dedos.entries()].filter(([id, b]) => !b && posDedos.has(id)).map(([id]) => id);
+  if (libres.length < 2) { pellizco = null; return; }
+  const [a, b] = libres, pa = posDedos.get(a), pb = posDedos.get(b);
+  const d = Math.hypot(pa.x - pb.x, pa.y - pb.y), mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2;
+  if (!pellizco || pellizco.a !== a || pellizco.b !== b) { pellizco = { a, b, d0: Math.max(20, d), z0: cam.z, mx, my }; return; }
+  ponerZoom(pellizco.z0 * d / pellizco.d0);
+  if (!miLuchador()) {
+    const esc = lienzo.getBoundingClientRect().width / W || 1;
+    cam.x -= (mx - pellizco.mx) / esc / cam.z; cam.y -= (my - pellizco.my) / esc / cam.z;
+  }
+  pellizco.mx = mx; pellizco.my = my;
+  limitarCamara();
+}
+function dobleToque(ev) {   // dos toques seguidos con un dedo fuera de los botones = vista completa
+  const u = ultimoToqueLibre, ahora = performance.now();
+  if (ahora - u.t < CAMARA.dobleToqueMs && Math.hypot(ev.clientX - u.x, ev.clientY - u.y) < 60) { ponerZoom(1); u.t = 0; return; }
+  ultimoToqueLibre = { t: ahora, x: ev.clientX, y: ev.clientY };
+}
 function botonEn(x, y) {
   const el = document.elementFromPoint(x, y);
   return el && el.dataset && el.dataset.b && BOTONES.includes(el.dataset.b) ? el.dataset.b : null;
@@ -1296,9 +1338,12 @@ if (TACTIL) {
     dedos.set(ev.pointerId, ahora);
     if (ahora && ahora !== antes && navigator.vibrate) navigator.vibrate(12);
     repasarDedos();
+    posDedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });   // v0.13
+    if (ev.type === "pointerdown" && !ahora && dedos.size === 1) dobleToque(ev);
+    revisarPellizco();
     ev.preventDefault();
   };
-  const soltar = (ev) => { dedos.delete(ev.pointerId); repasarDedos(); };
+  const soltar = (ev) => { dedos.delete(ev.pointerId); posDedos.delete(ev.pointerId); repasarDedos(); revisarPellizco(); };   // v0.13
   addEventListener("pointerdown", tocar, { passive: false });
   addEventListener("pointermove", tocar, { passive: false });
   addEventListener("pointerup", soltar);
@@ -1347,6 +1392,7 @@ function ciclo(ahora) {
     ultimo = ahora;
     mandarBotones();
     actualizarEspejo(dt);
+    actualizarCamara(dt);   // v0.13
     dibujar();
     dibujarEstadoJugador();
     requestAnimationFrame(ciclo);
