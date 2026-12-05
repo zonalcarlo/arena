@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zonalverso · Arena</title>
+<script>
+  // Lleva al modo jugador y conserva lo de después de ? y de # (la llave va después de #)
+  location.replace("arena.html?modo=jugador" + (location.search ? "&" + location.search.slice(1) : "") + location.hash);
+</script>
+</head>
+<body style="background:#12101a;color:#ffe2a3;font-family:sans-serif;text-align:center;padding-top:30vh">Entrando a la Arena…</body>
+</html>

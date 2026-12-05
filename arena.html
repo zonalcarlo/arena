@@ -1,0 +1,1664 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<!-- v0.12.1: lista para la página pública (https): sin ?sala usa la sala de Cloudflare; la llave también puede ir después de # (no viaja al servidor de la página); sin dibujos de peces locales. v0.12: los dibujos de los avatares viajan por la sala: el jugador los pide ("pide") y la Arena manda en pedazos ("dibujo") solo los de la pelea actual. Así la página pública no guarda ningún dibujo. ?dibujos=sala lo fuerza para probar en casa. v0.11: ESCUDO (mantener L / C, LB-RB-gatillos o el botón ESCUDO): bloquea todo, se gasta y se rompe (queda mareado). v0.10: golpe arriba (arriba + GOLPE), pisotón (abajo + GOLPE en el aire) y barrida (abajo + GOLPE en el piso); ▲ en el celular. v0.9: escenario "piedra": losas delgadas de piedra con pasto (plataformas/*.png); ?escenario=vectores = v0.8.2, ?escenario=viejo = el original. v0.8.2: plataformas a la mitad de alto (mismo largo). v0.8.1: la isla grande es una sola línea de pasto y piedra. v0.8: plataformas e isla de piedra con pasto (piezas en escenario/; ?escenario=viejo = las de antes). v0.7: sala en Cloudflare (?sala=wss://...&llave=...) con "ping" cada 30 s. v0.6: botones táctiles para jugar desde el celular. v0.5: Arena en casa (sala local): la Arena manda "fotos" y recibe botones; ?modo=jugador dibuja y manda botones. v0.4: el público lanza peces, besos y abrazos. v0.3: todos contra todos + control humano. v0.1 (J6.1): prototipo de la Arena del Zonalverso. Pelea automática entre avatares de Stream Avatars. -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Zonalverso · Arena v0.12.1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+  canvas { display: block; }
+  /* En el navegador (no en OBS) se ve un fondo de prueba para notar el escenario */
+  body.navegador { background: #1d2430 linear-gradient(135deg, #24303f, #141a22); }
+  /* v0.5: modo jugador — la pelea se ajusta a la ventana (PC o celular) */
+  html.jugador, html.jugador body { width: 100%; height: 100%; }
+  html.jugador body { display: flex; align-items: center; justify-content: center; }
+  html.jugador canvas { width: min(100vw, 177.78vh); height: min(56.25vw, 100vh); }
+  /* v0.6: botones táctiles (solo modo jugador en pantalla táctil, o con ?tactil) */
+  #tactil { display: none; }
+  html.tactil, html.tactil body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+  html.tactil #tactil { display: block; position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #tactil .bt { position: absolute; pointer-events: auto; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font: 600 clamp(14px, 4.2vh, 26px) Oswald, 'Arial Narrow', sans-serif; color: #fff; text-shadow: 0 1px 3px #000;
+    background: rgba(20, 10, 30, 0.38); border: 3px solid rgba(255, 226, 163, 0.55); box-sizing: border-box; }
+  #tactil .bt.on { background: rgba(255, 176, 0, 0.55); border-color: #ffb000; }
+  #tactil .izq    { left: 2vw;  bottom: 5vh; width: 20vh; height: 20vh; }
+  #tactil .der    { left: calc(4vw + 20vh); bottom: 5vh; width: 20vh; height: 20vh; }
+  #tactil .abajo  { left: calc(3vw + 10vh); bottom: calc(7vh + 20vh); width: 15vh; height: 15vh; }
+  #tactil .arribaIzq { left: calc(3vw + 10vh); bottom: calc(9vh + 35vh); width: 15vh; height: 15vh; }   /* v0.10 */
+  #tactil .arriba { right: 2vw; bottom: 5vh; width: 23vh; height: 23vh; border-color: rgba(57, 255, 106, 0.7); }
+  #tactil .golpe  { right: calc(4vw + 23vh); bottom: 5vh; width: 19vh; height: 19vh; border-color: rgba(79, 214, 255, 0.7); }
+  #tactil .fuerte { right: calc(3vw + 11vh); bottom: calc(7vh + 23vh); width: 17vh; height: 17vh; border-color: rgba(255, 95, 176, 0.75); }
+  #tactil .escudo { right: calc(5vw + 30vh); bottom: calc(9vh + 19vh); width: 15vh; height: 15vh; border-color: rgba(255, 214, 80, 0.8); font-size: clamp(10px, 2.6vh, 18px); }   /* v0.11 */
+  #tactil .pantalla { left: 1.5vw; top: 2vh; width: 11vh; height: 11vh; border-radius: 22%; font-size: clamp(12px, 3vh, 20px); }
+  #girar { display: none; }
+  @media (orientation: portrait) {
+    html.tactil #girar { display: flex; position: fixed; inset: 0; z-index: 9; align-items: center; justify-content: center; text-align: center;
+      background: #141a22; color: #ffe2a3; font: 600 7vw Oswald, 'Arial Narrow', sans-serif; padding: 8vw; }
+  }
+</style>
+</head>
+<body>
+<canvas id="lienzo" width="1920" height="1080"></canvas>
+<!-- v0.6: control táctil del modo jugador (se puede deslizar el dedo de un botón a otro) -->
+<div id="tactil">
+  <div class="bt izq" data-b="izq">◀</div>
+  <div class="bt der" data-b="der">▶</div>
+  <div class="bt abajo" data-b="abajo">▼</div>
+  <div class="bt arribaIzq" data-b="arriba">▲</div><!-- v0.10: ▲ + GOLPE = golpe arriba (también salta, como SALTO) -->
+
+  <div class="bt arriba" data-b="arriba">SALTO</div>
+  <div class="bt golpe" data-b="golpe">GOLPE</div>
+  <div class="bt fuerte" data-b="fuerte">FUERTE</div>
+  <div class="bt escudo" data-b="escudo">ESCUDO</div><!-- v0.11: mantener apretado -->
+
+  <div class="bt pantalla" id="pantallaCompleta">⛶</div>
+</div>
+<div id="girar">Gira el celular ↻<br>(se juega acostado)</div>
+
+<script>
+/* =====================================================================
+   ARENA DEL ZONALVERSO v0.2  (J6.1 — prototipo)
+   v0.2: cámara alejada (monitos a la mitad) y escenario más grande, con 5 plataformas.
+   v0.3: hasta 8 luchadores (todos contra todos); los NPC persiguen al que va ganando;
+         luchadores humanos (teclado / control); si un humano no se mueve 5 s, pelea solo (NPC).
+   v0.4: el público lanza PECES (más raro = pega más fuerte; el luchador puede desviarlos con un golpe),
+         BESOS (bajan el % de daño) y ABRAZOS (bomba que golpea a todos una vez).
+         Evento zonal.arena.lanzar { tipo: "pez"|"beso"|"abrazo", objetivo, autor, pez: { nombre, rareza, archivo } }
+   Dos avatares de Stream Avatars pelean solos en un escenario con plataformas.
+   El daño sube en %, y entre más daño, más lejos salen volando. Quien sale
+   de la pantalla pierde una vida. Gana quien se quede con vidas.
+
+   Eventos (por el WebSocket principal 8080, General.Custom):
+     zonal.pelea.inicio   { id, luchadores:[{nombre, avatar}, {nombre, avatar}], vidas, tiempo, apuesta }
+     zonal.pelea.cancelar { id }
+   Al terminar llama a la acción de Streamer.bot "PELEA | Resultado" (se creará en J6.5).
+
+   Opciones en la URL:
+     ?demo                 pelea de prueba con avatares al azar (se repite)
+     ?demo=raphael,guile   pelea de prueba con esos avatares
+     ?vidas=2  ?tiempo=120 ?oscuro=0.55 (cortina detrás de la pelea, 0 a 1)
+     ?sprites=URL          carpeta de los PNG de Stream Avatars (normalmente se detecta sola)
+     ?rapido=2             acelera la simulación (solo pruebas)
+     ?n=4                  (demo) cuántos luchadores, de 2 a 8
+     ?jugar                (demo) el primer luchador lo controlas tú con teclado o control
+     ?lluvia               (demo) el público de prueba lanza cosas solo cada pocos segundos
+     ?peces=URL            carpeta de las imágenes de los peces (normalmente se detecta sola)
+     En el navegador: teclas 1 = pez, 2 = beso, 3 = abrazo (prueba)
+
+   v0.5 — Arena en casa (con herramientas/sala_arena_local.py abierta):
+     ?sala                 la Arena (la de OBS) se conecta a la sala: manda ~15 "fotos" por segundo
+                           y recibe los botones de los jugadores ({t:"botones", b:{...}, de:nombre}).
+                           Los botones mueven al luchador que se llama igual que el jugador.
+                           En ?demo, cada jugador que entra toma un luchador.
+     ?modo=jugador&nombre=Zonal   NO calcula la pelea: dibuja las fotos de la sala y manda sus botones.
+     ?sala=ws://IP:8790/sala      dirección de la sala (normalmente se detecta sola)
+   ===================================================================== */
+"use strict";
+
+const URLP = new URLSearchParams(location.search);
+const enOBS = typeof window.obsstudio !== "undefined";
+if (!enOBS) document.body.classList.add("navegador");
+// v0.5: modo jugador (solo dibuja y manda botones) y conexión a la sala local
+const MODO_JUGADOR = URLP.get("modo") === "jugador";
+if (MODO_JUGADOR) document.documentElement.classList.add("jugador");
+const USAR_SALA = MODO_JUGADOR || URLP.has("sala");
+// v0.6: sin ?nombre, el jugador lo escribe una vez y el navegador lo recuerda
+function pedirNombre() {
+  if (!MODO_JUGADOR) return "Jugador";
+  let n = URLP.get("nombre") || "";
+  try { if (!n) n = localStorage.getItem("arenaNombre") || ""; } catch (e) {}
+  if (!n) n = prompt("¿Cómo te llamas? (tu nombre de Twitch)") || "";
+  n = n.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24) || "Jugador";
+  try { localStorage.setItem("arenaNombre", n); } catch (e) {}
+  return n;
+}
+const NOMBRE_JUGADOR = pedirNombre();
+// v0.6: botones táctiles en el modo jugador si la pantalla es táctil (o con ?tactil para probar en la PC)
+const TACTIL = MODO_JUGADOR && (URLP.has("tactil") || (window.matchMedia && matchMedia("(pointer: coarse)").matches));
+if (TACTIL) document.documentElement.classList.add("tactil");
+const DESDE_SALA = location.port === "8790";   // la página la sirve la sala (celular o prueba)
+// v0.12: el jugador recibe los dibujos por la sala cuando la página no los tiene (página pública) o con ?dibujos=sala
+const DIBUJOS_POR_SALA = MODO_JUGADOR && (URLP.get("dibujos") === "sala" || !DESDE_SALA);
+// pedazo: letras por mensaje (la sala acepta hasta 64 KB) · cadaMs: un pedazo cada tanto · repetirMs: no repetir el mismo dibujo antes de esto · pedirCadaMs: el jugador vuelve a pedir si no llega
+const DIBUJO = { pedazo: 40000, cadaMs: 25, repetirMs: 3000, pedirCadaMs: 4000, maxPedazos: 60 };
+const dibujosListos = {}, dibujosPartes = {}, dibujosPedidos = {};   // v0.12 (jugador): clave -> datos del avatar / pedazos que van llegando / cuándo se pidió
+const colaDibujos = [], dibujosMandados = {}, dibujosB64 = {};       // v0.12 (Arena): pedazos por mandar / cuándo se mandó / PNG ya leído
+let grabar = null;   // v0.5: efectos (chispas, anillos, textos) que viajan en la siguiente foto
+
+// ---------- Configuración ----------
+const CARPETA_SA = "C:/Users/Zonalcarlo/AppData/LocalLow/ClonzeWork/Streaming Avatars/data/avatars/";
+const SPRITES = URLP.get("sprites") || (
+  location.protocol === "file:" ? "file:///" + CARPETA_SA :
+  location.host === "absolute" ? "http://absolute/" + CARPETA_SA :
+  DESDE_SALA ? "/sa/" :   // v0.5: la sala comparte los dibujos de Stream Avatars
+  "http://127.0.0.1:8767/");
+const CFG = {
+  vidas: Math.max(1, Number(URLP.get("vidas")) || 2),
+  tiempo: Math.max(20, Number(URLP.get("tiempo")) || 120),
+  oscuro: URLP.has("oscuro") ? Math.min(1, Math.max(0, Number(URLP.get("oscuro")))) : 0.55,
+  rapido: Math.min(4, Math.max(0.25, Number(URLP.get("rapido")) || 1)),
+  altoCuerpo: 128,          // alto en pantalla del dibujo de cada avatar (px)
+  gravedad: 2600, caidaMax: 1500,
+  caminar: 400, salto: 1120, dobleSalto: 980, impulso: 1250,
+};
+const COLORES = [
+  { base: "#ffb000", brillo: "#ff7a00", texto: "#ffe2a3" },   // luchador 1: ámbar
+  { base: "#b57bff", brillo: "#7d3cff", texto: "#e6d2ff" },   // luchador 2: morado
+  { base: "#39ff6a", brillo: "#14c943", texto: "#c8ffd7" },
+  { base: "#4fd6ff", brillo: "#1a9fd1", texto: "#cdf3ff" },
+  { base: "#ff5fb0", brillo: "#e0207f", texto: "#ffd2e9" },   // v0.3: colores para 8 luchadores
+  { base: "#ff5a4a", brillo: "#d42a1a", texto: "#ffd0ca" },
+  { base: "#d4ff3a", brillo: "#9ccf00", texto: "#f0ffc4" },
+  { base: "#f2f2f2", brillo: "#b9b9b9", texto: "#ffffff" },
+];
+const MAX_LUCHADORES = 8;
+const AFK_MS = 5000;            // v0.3: humano sin apretar nada 5 s → pelea solo
+const BOTONES = ["izq", "der", "arriba", "abajo", "golpe", "fuerte", "escudo"];   // v0.11: + escudo
+// v0.11: escudo. 1 = lleno. Se gasta al mantenerlo y con cada golpe; se recupera solo cuando no se usa.
+const ESCUDO = { gasto: 0.2, recupera: 0.12, minimo: 0.25, golpeBase: 0.08, golpePorDano: 0.02, mareo: 1.6 };
+const W = 1920, H = 1080;
+// v0.2: cámara alejada. El mundo mide W/ZOOM x H/ZOOM y se dibuja a escala ZOOM (0.5 = monitos a la mitad)
+const ZOOM = 0.5;
+const MW = W / ZOOM, MH = H / ZOOM, CX = MW / 2;
+const LIMITE = { izq: -60, der: MW + 60, abajo: MH + 180, arriba: -150 };
+
+// ---------- Escenario (original del Zonalverso: isla flotante + 3 plataformas) ----------
+// v0.2: isla más ancha y 5 plataformas (medidas del mundo; en pantalla se ven a la mitad)
+const PLATAFORMAS = [
+  { x1: 680, x2: 3160, y: 1600, solida: true, alto: 380 },
+  { x1: 880, x2: 1340, y: 1405, solida: false },
+  { x1: 2500, x2: 2960, y: 1405, solida: false },
+  { x1: 1690, x2: 2150, y: 1220, solida: false },
+  { x1: 1150, x2: 1560, y: 1035, solida: false },
+  { x1: 2280, x2: 2690, y: 1035, solida: false },
+];
+const PISO = PLATAFORMAS[0];
+
+// ---------- Ataques ----------
+const ATAQUES = {
+  golpe:    { inicio: 0.07, activo: 0.09, final: 0.17, alcance: 78,  dano: [5, 8],   base: 190, crece: 10, angulo: 38, nombre: "golpe" },
+  fuerte:   { inicio: 0.34, activo: 0.10, final: 0.34, alcance: 100, dano: [14, 19], base: 300, crece: 17, angulo: 42, nombre: "golpe fuerte" },
+  aereo:    { inicio: 0.06, activo: 0.12, final: 0.16, alcance: 82,  dano: [7, 10],  base: 220, crece: 12, angulo: 55, nombre: "patada aérea" },
+  embestida:{ inicio: 0.12, activo: 0.22, final: 0.28, alcance: 70,  dano: [9, 12],  base: 250, crece: 13, angulo: 22, nombre: "embestida", avance: 900 },
+  // v0.10: golpes con dirección (arriba/abajo + GOLPE). zona = dónde pega (sin zona = enfrente)
+  arriba:   { inicio: 0.07, activo: 0.12, final: 0.20, alcance: 95,  dano: [7, 10],  base: 240, crece: 12, angulo: 84,  nombre: "golpe arriba", zona: "arriba" },
+  abajo:    { inicio: 0.08, activo: 0.12, final: 0.22, alcance: 95,  dano: [9, 12],  base: 210, crece: 11, angulo: -72, nombre: "pisotón", zona: "abajo" },
+  barrida:  { inicio: 0.06, activo: 0.12, final: 0.20, alcance: 95,  dano: [6, 9],   base: 200, crece: 10, angulo: 20,  nombre: "barrida", zona: "bajo" },
+};
+// v0.10: caja donde pega cada ataque [x1, y1, x2, y2]
+function cajaAtaque(f, d) {
+  const m = f.ancho / 2;
+  if (d.zona === "arriba") return [f.x - m - 30, f.y - f.alto - d.alcance, f.x + m + 30, f.y - f.alto * 0.45];
+  if (d.zona === "abajo") return [f.x - m - 20, f.y - f.alto * 0.3, f.x + m + 20, f.y + d.alcance];
+  const y1 = d.zona === "bajo" ? f.y - f.alto * 0.4 : f.y - f.alto * 0.95;
+  const y2 = d.zona === "bajo" ? f.y + 6 : f.y - f.alto * 0.05;
+  return f.mira > 0 ? [f.x, y1, f.x + d.alcance + m, y2] : [f.x - d.alcance - m, y1, f.x, y2];
+}
+
+// ---------- Utilidades ----------
+const lienzo = document.getElementById("lienzo");
+const ctx = lienzo.getContext("2d");
+ctx.imageSmoothingEnabled = false;
+const azar = (a, b) => a + Math.random() * (b - a);
+const entero = (a, b) => Math.floor(azar(a, b + 1));
+const limitar = (v, a, b) => Math.max(a, Math.min(b, v));
+const signo = (v) => (v < 0 ? -1 : 1);
+const imagenes = {};
+function cargarImagen(archivo) {
+  if (!imagenes[archivo]) {
+    const img = new Image();
+    img.src = SPRITES + encodeURI(archivo);
+    imagenes[archivo] = img;
+  }
+  return imagenes[archivo];
+}
+const listo = (img) => img && img.complete && img.naturalWidth > 0;
+
+// ---------- Luchador ----------
+let totalLuchadores = 2;
+// v0.3: reparte a los luchadores a lo ancho de la isla
+function posicionInicial(i) {
+  const n = Math.max(2, totalLuchadores);
+  const ancho = Math.min(PISO.x2 - PISO.x1 - 400, 840 * (n - 1));
+  return CX - ancho / 2 + ancho * (i / (n - 1));
+}
+function crearLuchador(datos, indice) {
+  const clave = String(datos.avatar || "").toLowerCase();
+  const av = DIBUJOS_POR_SALA ? (dibujosListos[clave] || null) : ((window.ZONAL_AVATARES || {})[clave] || null);   // v0.12
+  const f = {
+    nombre: String(datos.nombre || "Luchador " + (indice + 1)).slice(0, 24),
+    avatar: clave, av, indice, color: COLORES[indice % COLORES.length],
+    x: posicionInicial(indice), y: PISO.y, vx: 0, vy: 0,   // v0.3: repartidos en la isla
+    mira: posicionInicial(indice) < CX ? 1 : -1, suelo: true, plat: PISO,
+    saltos: 1, impulsoUsado: false, bajarHasta: 0,
+    dano: 0, vidas: CFG.vidas, aturdido: 0, invulnerable: 0, cd: 0.5,
+    ataque: null, estado: "vivo", reaparece: 0, animT: 0, destello: 0,
+    piensa: 0, plan: { dir: 0, saltar: false, bajar: false },
+    agresion: azar(0.45, 0.95), rastro: [],
+    // v0.3: control humano, K.O. hechos y a quién persigue
+    control: datos.control === "humano" ? "humano" : "npc", local: !!datos.local,
+    entrada: {}, toques: {}, ultimaEntrada: 0, kos: 0, objetivo: null, eligeEn: 0, ultimoGolpe: null,
+    escudo: 1, defiende: false, escudoHasta: 0, vioAtaque: null,   // v0.11
+  };
+  medirLuchador(f, av);
+  return f;
+}
+// v0.12: separado de crearLuchador para volver a medir cuando el dibujo llega después (por la sala)
+function medirLuchador(f, av) {
+  f.av = av;
+  // Tamaño en pantalla: igualamos el alto del dibujo real (caja medida) a CFG.altoCuerpo
+  if (av) {
+    f.img = cargarImagen(av.archivo);
+    const caja = av.caja || [0, Math.round(av.h * 0.1), av.w, av.h];
+    const altoDibujo = Math.max(8, caja[3] - caja[1]);
+    f.escala = limitar(CFG.altoCuerpo / altoDibujo, 0.6, 7);
+    f.centroX = (caja[0] + caja[2]) / 2;
+    f.pies = caja[3];
+    f.ancho = limitar((caja[2] - caja[0]) * f.escala, 54, 150);
+    f.alto = limitar(altoDibujo * f.escala, 80, 175);
+  } else {
+    f.escala = 1; f.ancho = 70; f.alto = 120;
+  }
+}
+
+function animacion(f) {
+  const a = f.av && f.av.anim;
+  if (!a) return null;
+  let nombre = "idle";
+  if (f.estado !== "vivo") nombre = "idle";
+  else if (f.ataque) nombre = a.custom1 ? "custom1" : a.stand ? "stand" : "idle";
+  else if (!f.suelo) nombre = a.jump ? "jump" : "idle";
+  else if (Math.abs(f.vx) > 40) nombre = a.walk ? "walk" : "idle";
+  const [fila, n, fps] = a[nombre];
+  let cuadro;
+  if (f.ataque) {
+    const d = ATAQUES[f.ataque.tipo];
+    cuadro = Math.min(n - 1, Math.floor((f.ataque.t / (d.inicio + d.activo + d.final)) * n));
+  } else if (nombre === "jump" && n > 1) {
+    cuadro = Math.floor(limitar((f.vy + CFG.salto) / (CFG.salto + CFG.caidaMax), 0, 0.999) * n);
+  } else {
+    cuadro = Math.floor(f.animT * limitar(fps, 4, 14)) % n;
+  }
+  return { fila, cuadro };
+}
+
+// ---------- Estado de la pelea ----------
+let pelea = null;              // pelea en curso
+const cola = [];               // peleas esperando turno
+let particulas = [], textos = [], temblor = 0, pausa = 0, cortina = 0;
+
+function empezar(datos) {
+  if (pelea) { cola.push(datos); return; }
+  const lista = (datos.luchadores || []).slice(0, MAX_LUCHADORES);   // v0.3: hasta 8
+  if (lista.length < 2) return;
+  totalLuchadores = lista.length;
+  if (datos.vidas) CFG.vidas = Math.max(1, Number(datos.vidas));
+  pelea = {
+    id: datos.id || "demo-" + Date.now(),
+    apuesta: Number(datos.apuesta) || 0,
+    luchadores: lista.map(crearLuchador),
+    fase: "intro", t: 0, reloj: Number(datos.tiempo) || CFG.tiempo,
+    ganador: null, inicio: Date.now(),
+  };
+  particulas = []; textos = []; proyectiles = [];
+}
+
+function terminar(ganador, motivo) {
+  if (!pelea || pelea.fase === "final") return;
+  pelea.fase = "final"; pelea.t = 0; proyectiles = []; pelea.ganador = ganador; pelea.motivo = motivo;
+  const todos = pelea.luchadores;
+  const perdedor = ganador && todos.length === 2 ? todos.find((f) => f !== ganador) : null;
+  for (let i = 0; i < 90; i++) chispa(CX + azar(-1000, 1000), azar(-100, 400), ganador ? ganador.color.base : "#fff", azar(200, 700), true);
+  const resultado = {
+    id: pelea.id, apuesta: pelea.apuesta, motivo,
+    ganador: ganador ? ganador.nombre : "", perdedor: perdedor ? perdedor.nombre : "",
+    empate: !ganador, segundos: Math.round((Date.now() - pelea.inicio) / 1000),
+    luchadores: todos.map((f) => ({ nombre: f.nombre, kos: f.kos, vidas: f.vidas })),   // v0.3
+  };
+  console.log("[arena] resultado", resultado);
+  if (!URLP.has("demo") && zc) zc.accion("PELEA | Resultado", resultado);
+}
+
+// ---------- Física ----------
+function sobrePlataforma(f, p) { return f.x >= p.x1 - 6 && f.x <= p.x2 + 6; }
+
+function moverLuchador(f, dt) {
+  // gravedad y fricción
+  f.vy = Math.min(CFG.caidaMax, f.vy + CFG.gravedad * dt);
+  if (f.aturdido > 0) f.vx *= Math.pow(0.35, dt);
+  else if (f.suelo) f.vx *= Math.pow(0.0005, dt);
+  else f.vx *= Math.pow(0.5, dt);
+
+  const antesY = f.y;
+  f.x += f.vx * dt;
+  f.y += f.vy * dt;
+  f.suelo = false; f.plat = null;
+  for (const p of PLATAFORMAS) {
+    if (!p.solida && performance.now() < f.bajarHasta) continue;
+    if (f.vy >= 0 && antesY <= p.y + 1 && f.y >= p.y && sobrePlataforma(f, p)) {
+      // golpes muy fuertes rebotan en el piso
+      if (f.aturdido > 0 && f.vy > 900) { f.y = p.y; f.vy = -f.vy * 0.45; continue; }
+      f.y = p.y; f.vy = 0; f.suelo = true; f.plat = p;
+      f.saltos = 1; f.impulsoUsado = false;
+    }
+  }
+  // la isla es sólida: no se puede estar dentro de ella
+  const p = PISO;
+  if (f.y > p.y + 2 && f.y - f.alto < p.y + p.alto && f.x > p.x1 && f.x < p.x2) {
+    if (antesY - f.alto >= p.y + p.alto - 4 && f.vy < 0) { f.y = antesY; f.vy = 40; }     // cabeza contra la parte de abajo
+    else { f.x = (f.x - p.x1 < p.x2 - f.x) ? p.x1 - 1 : p.x2 + 1; f.vx = 0; }              // de lado: lo empuja fuera
+  }
+}
+
+function fueraDelEscenario(f) { return f.x < PISO.x1 - 10 || f.x > PISO.x2 + 10 || f.y > PISO.y + 20; }
+
+// ---------- Inteligencia (pelean solos) ----------
+// v0.3: quién va ganando (más vidas, menos daño, más K.O.)
+function ventaja(f) { return f.vidas * 1000 - f.dano + f.kos * 150; }
+// v0.3: con muchos luchadores, el NPC persigue casi siempre al que va ganando; si no, al más cercano
+function elegirObjetivo(f, lista) {
+  const otros = lista.filter((o) => o !== f && o.estado !== "fuera");
+  if (!otros.length) return null;
+  const vivos = otros.filter((o) => o.estado === "vivo");
+  if (!vivos.length) return otros[0];
+  if (f.objetivo && f.objetivo.estado === "vivo" && pelea.t < f.eligeEn) return f.objetivo;
+  const dist = (o) => Math.abs(o.x - f.x) + Math.abs(o.y - f.y);
+  let elegido;
+  if (vivos.length > 1 && Math.random() < 0.65) elegido = vivos.reduce((m, o) => (ventaja(o) > ventaja(m) ? o : m));
+  else elegido = vivos.reduce((m, o) => (dist(o) < dist(m) ? o : m));
+  f.objetivo = elegido; f.eligeEn = pelea.t + azar(1.5, 3);
+  return elegido;
+}
+function pensar(f, rival, dt) {
+  // v0.11: si alguien cerca empieza un golpe, decide UNA vez si se cubre con el escudo
+  if (f.suelo && f.escudo > 0.4) {
+    for (const o of pelea.luchadores) {
+      if (o === f || o.estado !== "vivo" || !o.ataque || o.ataque === f.vioAtaque) continue;
+      if (o.ataque.t > ATAQUES[o.ataque.tipo].inicio || Math.abs(o.x - f.x) > 220 || Math.abs(o.y - f.y) > 160) continue;
+      f.vioAtaque = o.ataque;
+      if (Math.random() < 0.3 * (1.3 - f.agresion)) {
+        f.escudoHasta = pelea.t + azar(0.3, 0.6);
+        f.plan = { dir: 0, saltar: false, bajar: false };
+        f.piensa = 0.2;
+        return;
+      }
+    }
+  }
+  // v0.4: cuando un pez está por llegarle (0.05–0.17 s), decide UNA vez si lo golpea para desviarlo
+  for (const p of proyectiles) {
+    if (p.tipo !== "pez" || p.desviadoPor === f || (p.decidio && p.decidio.includes(f))) continue;
+    const llega = (f.x - p.x) / (p.vx || 1);
+    if (llega > 0.05 && llega < 0.17 && p.y > f.y - f.alto - 60 && p.y < f.y + 20) {
+      (p.decidio = p.decidio || []).push(f);
+      if (f.cd <= 0 && !f.ataque && Math.random() < 0.25 + f.agresion * 0.35) {
+        f.mira = signo(p.x - f.x);
+        f.plan = { dir: 0, saltar: false, bajar: false, atacar: f.suelo ? "golpe" : "aereo" };
+        f.piensa = 0.3;
+        return;
+      }
+    }
+  }
+  f.piensa -= dt;
+  if (f.piensa > 0) return;
+  f.piensa = azar(0.08, 0.26) * (1.3 - f.agresion * 0.5);
+  const plan = { dir: 0, saltar: false, bajar: false, atacar: null };
+  if (fueraDelEscenario(f) && !f.suelo) {           // volver a la isla
+    plan.dir = signo(CX - f.x);
+    plan.saltar = f.vy > -200;
+    f.plan = plan; return;
+  }
+  if (rival.estado !== "vivo") { plan.dir = Math.random() < 0.5 ? signo(CX - f.x) : 0; f.plan = plan; return; }
+  const dx = rival.x - f.x, dy = rival.y - f.y, adx = Math.abs(dx);
+  const alcance = 70 + rival.ancho / 2;
+  if (adx > alcance * 0.8) plan.dir = signo(dx);
+  else if (Math.random() < 0.15) plan.dir = -signo(dx);     // a veces retrocede
+  if (f.suelo && dy < -110 && adx < 340) plan.saltar = true;
+  if (f.suelo && Math.random() < 0.03) plan.saltar = true;
+  if (f.suelo && f.plat && !f.plat.solida && dy > 100 && adx < 320) plan.bajar = true;
+  if (!f.suelo && dy < -60 && f.saltos > 0 && f.vy > -100 && adx < 260) plan.saltar = true;
+  // no caminar al vacío si el rival está sobre la isla
+  if (f.suelo && f.plat === PISO && plan.dir) {
+    const sig = f.x + plan.dir * 60;
+    if ((sig < PISO.x1 + 15 || sig > PISO.x2 - 15) && !fueraDelEscenario(rival)) plan.dir = 0;
+  }
+  if (f.cd <= 0 && rival.invulnerable <= 0) {
+    // v0.10: rival arriba → golpe arriba; yo en el aire y rival abajo → pisotón; a veces barrida en el piso
+    if (adx < 110 && dy < -80 && dy > -260 && Math.random() < 0.6) plan.atacar = "arriba";
+    else if (!f.suelo && adx < 100 && dy > 50 && dy < 260 && Math.random() < 0.6) plan.atacar = "abajo";
+    else if (adx < alcance && Math.abs(dy + (f.suelo ? 0 : 30)) < 90) {
+      if (!f.suelo) plan.atacar = "aereo";
+      else if (Math.random() < 0.15) plan.atacar = "barrida";
+      else plan.atacar = Math.random() < (rival.dano > 80 ? 0.45 : 0.22) * (0.6 + f.agresion) ? "fuerte" : "golpe";
+    } else if (f.suelo && adx > 160 && adx < 380 && Math.abs(dy) < 50 && Math.random() < 0.3 * f.agresion) {
+      plan.atacar = "embestida";
+    }
+  }
+  f.plan = plan;
+}
+
+function actuar(f, dt) {
+  const plan = f.plan;
+  const defendia = f.defiende; f.defiende = false;   // v0.11: el escudo se vuelve a decidir en cada paso
+  if (f.aturdido > 0 || f.estado !== "vivo") return;
+  if (f.ataque) return;
+  // v0.3: humano activo → sus botones; si lleva 5 s sin tocar nada, sigue como NPC
+  if (f.control === "humano" && performance.now() - f.ultimaEntrada < AFK_MS) { actuarHumano(f, dt, defendia); return; }
+  if (pelea.t < f.escudoHasta && puedeEscudo(f, defendia)) { f.defiende = true; return; }   // v0.11: NPC con escudo
+  // recuperación: impulso hacia arriba una vez por salto
+  if (fueraDelEscenario(f) && !f.suelo && f.saltos === 0 && !f.impulsoUsado && f.y > PISO.y - 120) {
+    f.impulsoUsado = true; f.vy = -CFG.impulso; f.vx = signo(CX - f.x) * 420;
+    for (let i = 0; i < 18; i++) chispa(f.x, f.y, f.color.base, azar(80, 260));
+  }
+  const acel = f.suelo ? 5200 : 2600;
+  if (plan.dir) {
+    f.vx = limitar(f.vx + plan.dir * acel * dt, -CFG.caminar, CFG.caminar);
+    f.mira = plan.dir;
+  }
+  if (plan.saltar) {
+    plan.saltar = false;
+    if (f.suelo) { f.vy = -CFG.salto; f.suelo = false; }
+    else if (f.saltos > 0) { f.saltos--; f.vy = -CFG.dobleSalto; for (let i = 0; i < 8; i++) chispa(f.x, f.y, "#ffffff", azar(60, 160)); }
+  }
+  if (plan.bajar) { plan.bajar = false; f.bajarHasta = performance.now() + 260; f.suelo = false; f.y += 2; }
+  if (plan.atacar) {
+    f.ataque = { tipo: plan.atacar, t: 0, pegados: [] };
+    f.cd = azar(0.35, 0.75) * (1.25 - f.agresion * 0.4);
+    plan.atacar = null;
+  }
+}
+
+// v0.3: botones del jugador humano (los toques se guardan 0.15 s para no perder ninguno)
+function toque(f, b) {
+  const t = f.toques[b];
+  if (t && performance.now() - t < 150) { f.toques[b] = 0; return true; }
+  return false;
+}
+// v0.11: el escudo solo se usa parado en el piso; para levantarlo de nuevo necesita un mínimo
+function puedeEscudo(f, defendia) { return f.suelo && f.escudo > (defendia ? 0 : ESCUDO.minimo); }
+function actuarHumano(f, dt, defendia) {
+  const e = f.entrada;
+  if (e.escudo && puedeEscudo(f, defendia)) { f.defiende = true; return; }   // v0.11: con el escudo no camina, no salta ni pega
+  const dir = (e.der ? 1 : 0) - (e.izq ? 1 : 0);
+  const acel = f.suelo ? 5200 : 2600;
+  if (dir) { f.vx = limitar(f.vx + dir * acel * dt, -CFG.caminar, CFG.caminar); f.mira = dir; }
+  if (toque(f, "arriba")) {
+    if (f.suelo) { f.vy = -CFG.salto; f.suelo = false; }
+    else if (f.saltos > 0) { f.saltos--; f.vy = -CFG.dobleSalto; for (let i = 0; i < 8; i++) chispa(f.x, f.y, "#ffffff", azar(60, 160)); }
+    else if (!f.impulsoUsado) {   // tercer salto = impulso de recuperación
+      f.impulsoUsado = true; f.vy = -CFG.impulso; f.vx = (dir || signo(CX - f.x)) * 420;
+      for (let i = 0; i < 18; i++) chispa(f.x, f.y, f.color.base, azar(80, 260));
+    }
+  }
+  if (toque(f, "abajo") && f.suelo && f.plat && !f.plat.solida) { f.bajarHasta = performance.now() + 260; f.suelo = false; f.y += 2; }
+  if (f.cd <= 0) {
+    let tipo = null;
+    // v0.10: arriba + golpe = golpe arriba; abajo + golpe = pisotón (en el aire) o barrida (en el piso)
+    if (toque(f, "golpe")) tipo = e.arriba ? "arriba" : e.abajo ? (f.suelo ? "barrida" : "abajo") : f.suelo ? "golpe" : "aereo";
+    else if (toque(f, "fuerte")) tipo = !f.suelo ? "aereo" : Math.abs(f.vx) > CFG.caminar * 0.8 ? "embestida" : "fuerte";
+    if (tipo) { f.ataque = { tipo, t: 0, pegados: [] }; f.cd = 0.08; }
+  }
+}
+// v0.3: entrada de un humano (teclado/control local ahora; desde la red en D2)
+function ponerEntrada(f, nueva) {
+  if (!f) return;
+  const ahora = performance.now();
+  for (const b of BOTONES) if (nueva[b] && !f.entrada[b]) f.toques[b] = ahora;
+  f.entrada = Object.assign({}, nueva);
+  if (BOTONES.some((b) => nueva[b])) f.ultimaEntrada = ahora;
+}
+
+function avanzarAtaque(f, dt) {
+  if (!f.ataque) return;
+  const d = ATAQUES[f.ataque.tipo];
+  f.ataque.t += dt;
+  const t = f.ataque.t;
+  if (d.avance && t > d.inicio && t < d.inicio + d.activo) f.vx = f.mira * d.avance;
+  if (f.ataque.tipo === "fuerte" && t < d.inicio && Math.random() < 0.6) chispa(f.x + f.mira * 30, f.y - f.alto * 0.6, f.color.base, azar(30, 90));
+  if (t >= d.inicio && t <= d.inicio + d.activo) {
+    // caja del golpe; v0.3: le pega a cualquiera que esté dentro (una vez por golpe); v0.10: según la zona del ataque
+    const [x1, y1, x2, y2] = cajaAtaque(f, d);
+    for (const r of pelea.luchadores) {
+      if (r === f || r.estado !== "vivo" || r.invulnerable > 0 || f.ataque.pegados.includes(r)) continue;
+      const rx1 = r.x - r.ancho / 2, rx2 = r.x + r.ancho / 2, ry1 = r.y - r.alto, ry2 = r.y;
+      if (x1 < rx2 && x2 > rx1 && y1 < ry2 && y2 > ry1) { f.ataque.pegados.push(r); golpear(f, r, d); }
+    }
+    // v0.4: el golpe también desvía peces que vienen volando
+    for (const p of proyectiles) {
+      if (p.tipo !== "pez" || p.desviadoPor === f) continue;
+      const rp = RAREZA[p.rareza].tam * 0.4;
+      if (p.x + rp > x1 && p.x - rp < x2 && p.y + rp > y1 && p.y - rp < y2) desviarPez(p, f);
+    }
+  }
+  if (t >= d.inicio + d.activo + d.final) f.ataque = null;
+}
+
+// v0.11: golpe contra el escudo: sin daño ni vuelo, solo un empujoncito; el escudo se gasta y puede romperse
+function bloquear(atacante, f, d) {
+  const dano = entero(d.dano[0], d.dano[1]);
+  f.escudo -= ESCUDO.golpeBase + dano * ESCUDO.golpePorDano;
+  f.vx = (signo(f.x - atacante.x) || atacante.mira) * (140 + dano * 14);
+  const cx = f.x, cy = f.y - f.alto / 2;
+  for (let i = 0; i < 12; i++) chispa(cx, cy, i % 2 ? "#ffffff" : "#ffd650", azar(120, 380));
+  anillo(cx, cy, "#ffd650", 70);
+  pausa = Math.max(pausa, 0.04);
+  if (f.escudo <= 0) romperEscudo(f);
+  else texto(cx, f.y - f.alto - 40, "¡BLOQUEADO!", "#ffd650", 26);
+}
+function romperEscudo(f) {
+  f.defiende = false; f.escudo = 0; f.escudoHasta = 0;
+  f.aturdido = ESCUDO.mareo; f.vy = -520; f.suelo = false;
+  const cx = f.x, cy = f.y - f.alto / 2;
+  for (let i = 0; i < 30; i++) chispa(cx, cy, i % 2 ? "#ffd650" : "#ffffff", azar(200, 700));
+  anillo(cx, cy, "#ffd650", 160);
+  temblor = Math.max(temblor, 14);
+  texto(cx, f.y - f.alto - 70, "¡ESCUDO ROTO!", "#ffd650", 40);
+}
+function golpear(atacante, f, d) {
+  if (f.defiende) { bloquear(atacante, f, d); return false; }   // v0.11
+  const dano = entero(d.dano[0], d.dano[1]);
+  f.dano = Math.min(999, f.dano + dano);
+  const fuerza = d.base + f.dano * d.crece;
+  const ang = (d.angulo + azar(-6, 6)) * Math.PI / 180;
+  const lado = signo(f.x - atacante.x) || atacante.mira;
+  f.vx = Math.cos(ang) * fuerza * lado;
+  f.vy = -Math.sin(ang) * fuerza;
+  f.suelo = false; f.ataque = null;
+  f.ultimoGolpe = { quien: atacante, t: performance.now() };   // v0.3: para contar el K.O.
+  f.aturdido = limitar(fuerza * 0.00042, 0.14, 1.15);
+  f.destello = 0.12;
+  pausa = limitar(0.035 + fuerza / 32000, 0.035, 0.13);
+  temblor = Math.max(temblor, limitar(fuerza / 110, 3, 26));
+  const cx = (atacante.x + f.x) / 2, cy = f.y - f.alto * 0.55;
+  const n = fuerza > 1200 ? 34 : 14;
+  for (let i = 0; i < n; i++) chispa(cx, cy, i % 2 ? "#ffffff" : atacante.color.base, azar(150, fuerza > 1200 ? 900 : 480));
+  anillo(cx, cy, atacante.color.base, fuerza > 1200 ? 140 : 70);
+  if (fuerza > 1300) texto(cx, cy - 80, "¡SÚPER GOLPE!", atacante.color.base, 46);
+  else texto(cx, cy - 50, "+" + dano + "%", "#ffffff", 28);
+  return true;
+}
+
+function revisarKO(f) {
+  if (f.estado !== "vivo") return;
+  if (f.x < LIMITE.izq || f.x > LIMITE.der || f.y > LIMITE.abajo || f.y < LIMITE.arriba) {
+    f.vidas--; f.estado = "ko"; f.reaparece = 1.7;
+    // v0.3: el K.O. cuenta para quien lo golpeó en los últimos 8 s
+    if (f.ultimoGolpe && f.ultimoGolpe.quien && performance.now() - f.ultimoGolpe.t < 8000 && f.ultimoGolpe.quien !== f) f.ultimoGolpe.quien.kos++;
+    f.ultimoGolpe = null;
+    const ex = limitar(f.x, 40 / ZOOM, MW - 40 / ZOOM), ey = limitar(f.y - f.alto / 2, 40 / ZOOM, MH - 40 / ZOOM);
+    for (let i = 0; i < 60; i++) chispa(ex, ey, i % 3 ? f.color.base : "#ffffff", azar(300, 1300));
+    anillo(ex, ey, f.color.base, 260);
+    temblor = 30;
+    texto(limitar(ex, 260 / ZOOM, MW - 260 / ZOOM), limitar(ey, 160 / ZOOM, MH - 220 / ZOOM), f.vidas > 0 ? "¡FUERA!" : "¡K.O.!", f.color.base, 80);
+  }
+}
+
+function reaparecer(f, dt) {
+  if (f.estado !== "ko") return;
+  f.reaparece -= dt;
+  if (f.reaparece > 0) return;
+  if (f.vidas <= 0) { f.estado = "fuera"; return; }
+  Object.assign(f, { estado: "vivo", x: posicionInicial(f.indice), y: PISO.y - 700, vx: 0, vy: 0, dano: 0,
+    invulnerable: 2.0, aturdido: 0, ataque: null, saltos: 1, impulsoUsado: false, suelo: false, escudo: 1, defiende: false, escudoHasta: 0 });   // v0.11: escudo nuevo
+}
+
+// ---------- Efectos ----------
+function chispa(x, y, color, vel, grande) {
+  const a = azar(0, Math.PI * 2);
+  particulas.push({ x, y, vx: Math.cos(a) * vel, vy: Math.sin(a) * vel - (grande ? 200 : 0), vida: azar(0.35, grande ? 1.6 : 0.75), t: 0, color, tam: grande ? azar(6, 12) : azar(3, 7) });
+  if (grabar && grabar.length < 120) grabar.push(["c", Math.round(x), Math.round(y), color, Math.round(vel), grande ? 1 : 0]);   // v0.5
+}
+function anillo(x, y, color, radio) {
+  particulas.push({ anillo: true, x, y, color, radio, vida: 0.4, t: 0 });
+  if (grabar) grabar.push(["a", Math.round(x), Math.round(y), color, radio]);   // v0.5
+}
+// v0.5: "anuncio" = aviso del público (va en su propia fila y dura más)
+function texto(x, y, txt, color, tam, anuncio) {
+  textos.push({ x, y, txt, color, tam, t: 0, vida: anuncio ? 1.8 : 1.1, anuncio: !!anuncio });
+  if (grabar) grabar.push(["t", Math.round(x), Math.round(y), txt, color, tam, anuncio ? 1 : 0]);
+}
+
+// ---------- v0.4: lo que lanza el público (peces, besos, abrazos) ----------
+const RAREZA = {
+  comun:      { color: "#d8d8d8", tam: 70,  dano: [3, 5],   base: 160, crece: 6 },
+  poco_comun: { color: "#39ff6a", tam: 80,  dano: [5, 7],   base: 200, crece: 8 },
+  raro:       { color: "#4fd6ff", tam: 92,  dano: [7, 10],  base: 240, crece: 10 },
+  epico:      { color: "#b57bff", tam: 108, dano: [10, 14], base: 300, crece: 13 },
+  legendario: { color: "#ffb000", tam: 128, dano: [15, 20], base: 380, crece: 17 },
+};
+const CARPETA_PECES = "J:/Stream/Alert/Juegos/pesca/PescaOverlay/peces/";
+const PECES_URL = URLP.get("peces") || (
+  location.protocol === "file:" ? "file:///" + CARPETA_PECES :
+  location.host === "absolute" ? "http://absolute/" + CARPETA_PECES :
+  DESDE_SALA ? "/peces/" :   // v0.5
+  DIBUJOS_POR_SALA ? "" :    // v0.12.1: en la página pública no hay dibujos de peces (se ve el pez de color)
+  "http://127.0.0.1:8766/Alert/Juegos/pesca/PescaOverlay/peces/");
+let proyectiles = [];
+const imagenesPeces = {};
+function imagenPez(archivo) {
+  if (!PECES_URL) return null;   // v0.12.1
+  if (!imagenesPeces[archivo]) { const img = new Image(); img.src = PECES_URL + encodeURI(archivo); imagenesPeces[archivo] = img; }
+  return imagenesPeces[archivo];
+}
+// v0.4: avisos del público, uno debajo de otro (sin taparse con el reloj)
+function anunciar(txt, color, tam) {
+  texto(CX, 330 + 80 * textos.filter((t) => t.anuncio).length, txt, color, tam, true);   // v0.5: anuncio por parámetro
+}
+function buscarLuchador(nombre) {
+  if (!pelea) return null;
+  const vivos = pelea.luchadores.filter((f) => f.estado === "vivo");
+  const n = String(nombre || "").toLowerCase();
+  return vivos.find((f) => f.nombre.toLowerCase() === n) || vivos[entero(0, vivos.length - 1)] || null;
+}
+function lanzar(d) {
+  if (!pelea || pelea.fase !== "pelea" || !d) return false;
+  const obj = buscarLuchador(d.objetivo);
+  const autor = String(d.autor || "").slice(0, 24);
+  if (d.tipo === "abrazo") {   // bomba que cae sobre el objetivo y golpea a todos
+    const x = limitar(obj ? obj.x : CX, PISO.x1 + 100, PISO.x2 - 100);
+    proyectiles.push({ tipo: "bomba", x, y: -150, vx: 0, vy: 300, t: 0, autor });
+    anunciar((autor ? autor + " lanzó " : "") + "¡un ABRAZO EXPLOSIVO!", "#ff7a00", 34);
+    return true;
+  }
+  if (!obj) return false;
+  const lado = Math.random() < 0.5 ? -1 : 1;
+  const x0 = lado < 0 ? -100 : MW + 100, y0 = azar(150, 600);
+  if (d.tipo === "beso") {
+    proyectiles.push({ tipo: "beso", x: x0, y: y0, vx: 0, vy: 0, t: 0, objetivo: obj, autor });
+    anunciar((autor || "Alguien") + " le mandó un beso a " + obj.nombre + " 💋", "#ff8cc6", 30);
+    return true;
+  }
+  // pez: tiro en arco hacia donde está el luchador (tarda ~1.25 s; se puede esquivar o desviar)
+  const rareza = d.pez && RAREZA[d.pez.rareza] ? d.pez.rareza : "comun";
+  const T = 1.25, g = 1400, tx = obj.x, ty = obj.y - obj.alto / 2;
+  const nombre = String((d.pez && d.pez.nombre) || "un pez").slice(0, 30);
+  proyectiles.push({ tipo: "pez", x: x0, y: y0, vx: (tx - x0) / T, vy: (ty - y0 - 0.5 * g * T * T) / T, g, t: 0, rot: 0,
+    objetivo: obj, autor, rareza, nombre, img: d.pez && d.pez.archivo ? imagenPez(String(d.pez.archivo)) : null, desviadoPor: null,
+    archivo: d.pez && d.pez.archivo ? String(d.pez.archivo) : "" });   // v0.5: el jugador también dibuja el pez
+  anunciar((autor || "Alguien") + " lanzó " + nombre + "!", RAREZA[rareza].color, rareza === "legendario" ? 44 : 32);
+  return true;
+}
+function golpePez(p, f) {
+  const R = RAREZA[p.rareza];
+  if (!golpear({ x: p.x - signo(p.vx) * 10, mira: signo(p.vx), color: { base: R.color } }, f, { dano: R.dano, base: R.base, crece: R.crece, angulo: 35 })) return;   // v0.11: el escudo también para peces
+  f.ultimoGolpe = { quien: p.desviadoPor, t: performance.now() };   // si alguien lo desvió, el K.O. es suyo
+  if (p.rareza === "legendario") texto(f.x, f.y - f.alto - 120, "¡PEZ LEGENDARIO!", R.color, 48);
+}
+function desviarPez(p, f) {
+  p.desviadoPor = f; p.objetivo = null;
+  p.vx = f.mira * 1500; p.vy = -650; p.t = 0;
+  for (let i = 0; i < 16; i++) chispa(p.x, p.y, i % 2 ? "#ffffff" : f.color.base, azar(150, 500));
+  anillo(p.x, p.y, f.color.base, 90);
+  texto(p.x, p.y - 60, "¡DESVIADO!", f.color.base, 34);
+}
+function curar(f, p) {
+  const antes = f.dano;
+  f.dano = Math.max(0, f.dano - 15);
+  for (let i = 0; i < 22; i++) chispa(f.x, f.y - f.alto * 0.6, i % 2 ? "#ff5fb0" : "#ffd2e9", azar(80, 320));
+  anillo(f.x, f.y - f.alto * 0.6, "#ff5fb0", 110);
+  texto(f.x, f.y - f.alto - 40, "-" + Math.round(antes - f.dano) + "% 💋", "#ff8cc6", 30);
+}
+function explotar(p) {
+  anillo(p.x, p.y, "#ff7a00", 700); anillo(p.x, p.y, "#ff5fb0", 450);
+  for (let i = 0; i < 80; i++) chispa(p.x, p.y, i % 3 ? "#ff7a00" : "#ff5fb0", azar(300, 1400), i % 4 === 0);
+  temblor = 30;
+  texto(p.x, p.y - 200, "¡ABRAZO EXPLOSIVO!", "#ff7a00", 52);
+  for (const f of pelea.luchadores) {   // golpea a todos una vez
+    if (f.estado !== "vivo" || f.invulnerable > 0) continue;
+    if (golpear({ x: p.x, mira: 1, color: { base: "#ff7a00" } }, f, { dano: [6, 9], base: 260, crece: 9, angulo: 55 })) f.ultimoGolpe = { quien: null, t: performance.now() };   // v0.11
+  }
+}
+function actualizarProyectiles(dt) {
+  for (const p of proyectiles) {
+    p.t += dt;
+    if (p.tipo === "pez") {
+      // un poco de puntería mientras vuela
+      if (!p.desviadoPor && p.objetivo && p.objetivo.estado === "vivo" && p.t < 0.9) p.vx += signo(p.objetivo.x - p.x) * 500 * dt;
+      p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += dt * 9 * signo(p.vx);
+      const radio = RAREZA[p.rareza].tam * 0.4;
+      for (const f of pelea.luchadores) {
+        if (f.estado !== "vivo" || f === p.desviadoPor || f.invulnerable > 0) continue;
+        if (Math.abs(f.x - p.x) < f.ancho / 2 + radio && p.y > f.y - f.alto - radio && p.y < f.y + radio) { golpePez(p, f); p.fin = true; break; }
+      }
+      if (p.y > MH + 300 || p.x < -500 || p.x > MW + 500) p.fin = true;
+    } else if (p.tipo === "beso") {
+      const f = p.objetivo;
+      if (!f || f.estado !== "vivo") { p.fin = true; continue; }
+      const dx = f.x - p.x, dy = f.y - f.alto * 0.6 - p.y, dist = Math.hypot(dx, dy) || 1;
+      const vel = 900 + p.t * 900;
+      p.x += dx / dist * vel * dt; p.y += dy / dist * vel * dt + Math.sin(p.t * 10) * 80 * dt;
+      if (dist < 50) { curar(f, p); p.fin = true; }
+    } else if (p.tipo === "bomba") {
+      p.vy = Math.min(1300, p.vy + 1800 * dt); p.y += p.vy * dt;
+      if (p.y >= PISO.y - 20 || p.t > 1.8) { explotar(p); p.fin = true; }
+    }
+  }
+  proyectiles = proyectiles.filter((p) => !p.fin);
+}
+function dibujarProyectiles() {
+  const u = 1 / ZOOM;
+  for (const p of proyectiles) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (p.tipo === "pez") {
+      const R = RAREZA[p.rareza];
+      ctx.save();
+      ctx.rotate(p.rot);
+      ctx.shadowColor = R.color; ctx.shadowBlur = 24;
+      if (listo(p.img)) {
+        const k = R.tam / Math.max(p.img.naturalWidth, p.img.naturalHeight);
+        ctx.drawImage(p.img, -p.img.naturalWidth * k / 2, -p.img.naturalHeight * k / 2, p.img.naturalWidth * k, p.img.naturalHeight * k);
+      } else {   // pez dibujado (si no hay imagen)
+        ctx.fillStyle = R.color;
+        ctx.beginPath(); ctx.ellipse(0, 0, R.tam * 0.45, R.tam * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-R.tam * 0.4, 0); ctx.lineTo(-R.tam * 0.65, -R.tam * 0.22); ctx.lineTo(-R.tam * 0.65, R.tam * 0.22); ctx.fill();
+      }
+      ctx.restore();
+    } else if (p.tipo === "beso") {
+      ctx.font = Math.round(30 * u) + "px 'Segoe UI Emoji', sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.shadowColor = "#ff5fb0"; ctx.shadowBlur = 30;
+      ctx.fillText("💋", 0, 0);
+    } else if (p.tipo === "bomba") {
+      ctx.shadowColor = "#ff7a00"; ctx.shadowBlur = 30;
+      ctx.fillStyle = "#2a1640"; ctx.beginPath(); ctx.arc(0, 0, 46, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#ff7a00"; ctx.lineWidth = 6; ctx.stroke();
+      ctx.font = Math.round(22 * u) + "px 'Segoe UI Emoji', sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("🤗", 0, 2);
+      ctx.fillStyle = Math.floor(p.t * 12) % 2 ? "#ffe066" : "#ff3b3b";   // mecha
+      ctx.beginPath(); ctx.arc(18, -50, 9, 0, Math.PI * 2); ctx.fill();
+    }
+    // quién lo lanzó
+    if (p.autor && p.tipo !== "beso") {
+      ctx.shadowBlur = 0;
+      ctx.font = "600 " + Math.round(14 * u) + "px Oswald, 'Arial Narrow', sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+      ctx.lineWidth = 3 * u; ctx.strokeStyle = "rgba(0,0,0,0.8)";
+      ctx.strokeText(p.autor, 0, -70 - (p.tipo === "pez" ? RAREZA[p.rareza].tam * 0.3 : 0));
+      ctx.fillStyle = "#ffffff"; ctx.fillText(p.autor, 0, -70 - (p.tipo === "pez" ? RAREZA[p.rareza].tam * 0.3 : 0));
+    }
+    ctx.restore();
+  }
+}
+// Prueba sin Streamer.bot: peces de muestra (uno de cada rareza, del catálogo de la pesca)
+const PECES_PRUEBA = [
+  { nombre: "Sardina", rareza: "comun", archivo: "sardina.png", peso: 40 },
+  { nombre: "Pez Luna", rareza: "poco_comun", archivo: "pez_luna.png", peso: 25 },
+  { nombre: "Atún", rareza: "raro", archivo: "atun.png", peso: 18 },
+  { nombre: "Tiburon Martillo", rareza: "epico", archivo: "tiburon_martillo.png", peso: 11 },
+  { nombre: "Zonal Galaxy Koi", rareza: "legendario", archivo: "zonal_galaxy_koi.png", peso: 6 },
+];
+function lanzarPrueba(tipo) {
+  let pez = null;
+  if (tipo === "pez") {
+    let x = azar(0, 100);
+    pez = PECES_PRUEBA.find((q) => (x -= q.peso) < 0) || PECES_PRUEBA[0];
+  }
+  return lanzar({ tipo, autor: "prueba", pez });
+}
+if (!enOBS && !MODO_JUGADOR) addEventListener("keydown", (e) => {   // v0.5: el jugador no lanza pruebas
+  if (e.code === "Digit1") lanzarPrueba("pez");
+  else if (e.code === "Digit2") lanzarPrueba("beso");
+  else if (e.code === "Digit3") lanzarPrueba("abrazo");
+});
+if (URLP.has("lluvia") && !MODO_JUGADOR) setInterval(() => {
+  const x = Math.random();
+  lanzarPrueba(x < 0.6 ? "pez" : x < 0.82 ? "beso" : "abrazo");
+}, 3500);
+window.arenaLanzar = lanzar;
+
+// ---------- Ciclo ----------
+// v0.5: chispas, textos, temblor y cortina (los usa también el modo jugador)
+function actualizarEfectos(dt) {
+  for (const p of particulas) { p.t += dt; if (!p.anillo) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 900 * dt; p.vx *= Math.pow(0.3, dt); } }
+  particulas = particulas.filter((p) => p.t < p.vida);
+  for (const t of textos) t.t += dt;
+  textos = textos.filter((t) => t.t < t.vida);
+  temblor *= Math.pow(0.002, dt);
+
+  const objetivoCortina = pelea ? CFG.oscuro : 0;
+  cortina += (objetivoCortina - cortina) * Math.min(1, dt * 3);
+}
+function actualizar(dt) {
+  actualizarEfectos(dt);
+  if (!pelea) return;
+  pelea.t += dt;
+  const lista = pelea.luchadores;
+
+  if (pelea.fase === "intro") {
+    if (pelea.t > 4.2) { pelea.fase = "pelea"; pelea.t = 0; }
+    return;
+  }
+  if (pelea.fase === "final") {
+    if (pelea.t > 7) { pelea = null; if (cola.length) empezar(cola.shift()); else if (URLP.has("demo")) setTimeout(demo, 1500); }
+    return;
+  }
+  if (pausa > 0) { pausa -= dt; return; }
+
+  pelea.reloj -= dt;
+  for (const f of lista) {   // v0.3: todos contra todos
+    f.animT += dt;
+    f.cd -= dt; f.aturdido -= dt; f.invulnerable -= dt; f.destello -= dt;
+    if (f.estado === "vivo") {
+      const r = elegirObjetivo(f, lista);
+      if (r) pensar(f, r, dt); else f.plan = { dir: 0 };
+      actuar(f, dt);
+      avanzarAtaque(f, dt);
+      // v0.11: el escudo se gasta mientras se mantiene (y se rompe al vaciarse); si no, se recupera
+      if (f.defiende) { f.escudo -= ESCUDO.gasto * dt; if (f.escudo <= 0) romperEscudo(f); }
+      else f.escudo = Math.min(1, f.escudo + ESCUDO.recupera * dt);
+      moverLuchador(f, dt);
+      if (Math.hypot(f.vx, f.vy) > 1100 && f.aturdido > 0) f.rastro.push({ x: f.x, y: f.y - f.alto / 2, t: 0 });
+      revisarKO(f);
+    } else reaparecer(f, dt);
+    for (const r2 of f.rastro) r2.t += dt;
+    f.rastro = f.rastro.filter((r2) => r2.t < 0.35);
+  }
+  actualizarProyectiles(dt);   // v0.4
+  // ¿se acabó?
+  const quedan = lista.filter((f) => f.estado !== "fuera");
+  if (quedan.length <= 1) terminar(quedan[0] || null, "vidas");
+  else if (pelea.reloj <= 0) {
+    const orden = quedan.slice().sort((x, y) => ventaja(y) - ventaja(x));
+    terminar(ventaja(orden[0]) === ventaja(orden[1]) ? null : orden[0], "tiempo");
+  }
+}
+
+// ---------- Dibujo ----------
+// v0.8: escenario con piezas de piedra y pasto (set de vectores de Magnific, licencia Premium de Zonal).
+// Las piezas están en escenario/*.svg. Se arma UNA vez en un lienzo aparte y cada cuadro solo se copia.
+// Con ?escenario=viejo (o si las piezas no cargan) se usa el escenario de antes.
+const ESC_PIEZAS = ["plat_izq", "plat_medio1", "plat_medio2", "plat_medio3", "plat_der",
+  "isla_izq", "isla_medio1", "isla_medio2", "isla_medio3", "isla_der"];
+const ESC_T = 92;                         // tamaño de una pieza en el mundo
+const ESC_ANCHO = 45.5 / 41.5;            // cada pieza se sale un poquito de su cuadro para que no se vean uniones
+const ESC_ALTO = 47 / 41.5;
+const ESC_PISO = 0.25;                    // dónde pisan los pies, medido desde arriba de la pieza
+const ESC_APLASTE = 0.5;                  // v0.8.2: piezas a la mitad de alto (mismo largo)
+// v0.9: escenario "piedra" (el normal): losas delgadas de piedra con pasto (plataformas/*.png, de un PSD de Zonal).
+// ?escenario=vectores = el de v0.8 (Magnific) · ?escenario=viejo = el original.
+const ESCENARIO = URLP.get("escenario") || "piedra";
+const PIEDRA = {                          // medidas de cada PNG y dónde pisan los pies (parte del alto, desde arriba)
+  flota1: { w: 352, h: 74, pisa: 0.486 }, flota2: { w: 413, h: 72, pisa: 0.472 }, flota3: { w: 381, h: 101, pisa: 0.624 },
+  flota4: { w: 350, h: 138, pisa: 0.733 }, flota5: { w: 388, h: 142, pisa: 0.737 },
+  piso1: { w: 695, h: 75, pisa: 0.493 }, piso2: { w: 742, h: 113, pisa: 0.669 }, piso3: { w: 631, h: 81, pisa: 0.494 },
+};
+const PIEDRA_FLOTA = ["flota1", "flota2", "flota3", "flota4", "flota5"];   // en el orden de PLATAFORMAS
+const PIEDRA_PISO = ["piso1", "piso2", "piso3"];                            // una tras otra en la isla
+const PIEDRA_ALTO = 0.8;                  // alto en el mundo por cada pixel del PNG (más chico = más delgada)
+const escImg = {};
+let escLienzo = null;
+if (ESCENARIO !== "viejo") {
+  const vectores = ESCENARIO === "vectores";
+  const lista = vectores ? ESC_PIEZAS.map((n) => [n, "escenario/" + n + ".svg"]) : Object.keys(PIEDRA).map((n) => [n, "plataformas/" + n + ".png"]);
+  let faltan = lista.length;
+  for (const [n, src] of lista) {
+    const img = new Image();
+    img.onload = () => { if (--faltan === 0) (vectores ? armarEscenario : armarPiedra)(); };
+    img.onerror = () => console.warn("[arena] no cargó la pieza", n, "(se usa el escenario de antes)");
+    img.src = src;
+    escImg[n] = img;
+  }
+}
+function armarPiedra() {
+  const lz = document.createElement("canvas");
+  lz.width = W; lz.height = H;
+  const c = lz.getContext("2d");
+  c.scale(ZOOM, ZOOM);
+  const poner = (n, x1, x2, yPisa) => {
+    const d = PIEDRA[n], alto = d.h * PIEDRA_ALTO;
+    c.drawImage(escImg[n], x1, yPisa - d.pisa * alto, x2 - x1, alto);
+  };
+  const p = PISO, total = PIEDRA_PISO.reduce((s, n) => s + PIEDRA[n].w, 0);
+  let x = p.x1;
+  for (const n of PIEDRA_PISO) {
+    const w = (PIEDRA[n].w / total) * (p.x2 - p.x1);
+    poner(n, x - 8, x + w + 8, p.y);       // se enciman un poquito para que no quede hueco
+    x += w;
+  }
+  PLATAFORMAS.slice(1).forEach((q, i) => poner(PIEDRA_FLOTA[i % PIEDRA_FLOTA.length], q.x1, q.x2, q.y));
+  escLienzo = lz;
+}
+// Fila de piezas de x1 a x2: orilla izquierda, piezas del medio (variando) y orilla derecha
+function filaEscenario(c, tipo, x1, x2, yArriba) {
+  const n = Math.max(2, Math.round((x2 - x1) / ESC_T));
+  const paso = (x2 - x1) / n;
+  const w = paso * ESC_ANCHO, h = ESC_T * ESC_ALTO * ESC_APLASTE;
+  for (let i = 0; i < n; i++) {
+    const nombre = i === 0 ? tipo + "_izq" : i === n - 1 ? tipo + "_der" : tipo + "_medio" + (1 + ((i * 7 + Math.floor(x1)) % 3));
+    c.drawImage(escImg[nombre], x1 + paso * (i + 0.5) - w / 2, yArriba - (h - ESC_T * ESC_APLASTE) / 2, w, h);
+  }
+}
+function armarEscenario() {
+  const lz = document.createElement("canvas");
+  lz.width = W; lz.height = H;
+  const c = lz.getContext("2d");
+  c.scale(ZOOM, ZOOM);
+  // isla principal: v0.8.1: solo UNA fila de pasto y piedra (Zonal: que no tape tanto el stream de atrás)
+  const p = PISO;
+  filaEscenario(c, "isla", p.x1, p.x2, p.y - ESC_T * ESC_PISO * ESC_APLASTE);
+  // plataformas flotantes (una fila)
+  for (const q of PLATAFORMAS.slice(1)) filaEscenario(c, "plat", q.x1, q.x2, q.y - ESC_T * ESC_PISO * ESC_APLASTE);
+  escLienzo = lz;
+}
+
+function dibujarEscenario() {
+  if (escLienzo) { ctx.drawImage(escLienzo, 0, 0, MW, MH); return; }   // v0.8
+  dibujarEscenarioViejo();
+}
+function dibujarEscenarioViejo() {
+  // plataformas flotantes
+  for (const p of PLATAFORMAS.slice(1)) {
+    ctx.save();
+    const g = ctx.createLinearGradient(0, p.y, 0, p.y + 30);
+    g.addColorStop(0, "#2a1640"); g.addColorStop(1, "rgba(17,8,18,0.2)");
+    ctx.fillStyle = g;
+    ctx.fillRect(p.x1, p.y, p.x2 - p.x1, 30);
+    ctx.shadowColor = "#b57bff"; ctx.shadowBlur = 18;
+    ctx.fillStyle = "#d9b8ff"; ctx.fillRect(p.x1, p.y - 3, p.x2 - p.x1, 7);
+    ctx.restore();
+  }
+  // isla principal
+  const p = PISO;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(p.x1, p.y);
+  ctx.lineTo(p.x2, p.y);
+  ctx.lineTo(p.x2 - 120, p.y + 140);
+  ctx.lineTo(p.x2 - 360, p.y + p.alto);
+  ctx.lineTo(p.x1 + 360, p.y + p.alto);
+  ctx.lineTo(p.x1 + 120, p.y + 140);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, p.y, 0, p.y + p.alto);
+  g.addColorStop(0, "#26120a"); g.addColorStop(0.5, "#14080d"); g.addColorStop(1, "rgba(6,3,10,0.6)");
+  ctx.fillStyle = g; ctx.fill();
+  ctx.clip();
+  // panal (hexágonos) tenue
+  ctx.strokeStyle = "rgba(255,122,0,0.10)"; ctx.lineWidth = 3;
+  for (let y = p.y + 20; y < p.y + p.alto; y += 54) for (let x = p.x1 + ((y / 54) % 2) * 31; x < p.x2; x += 62) {
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) { const an = Math.PI / 3 * k + Math.PI / 6; ctx.lineTo(x + Math.cos(an) * 21, y + Math.sin(an) * 21); }
+    ctx.closePath(); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.shadowColor = "#ff7a00"; ctx.shadowBlur = 26;
+  ctx.fillStyle = "#ffb000"; ctx.fillRect(p.x1, p.y - 5, p.x2 - p.x1, 10);
+  ctx.restore();
+}
+
+function dibujarSprite(f, x, y, escalaExtra, cuadroFijo) {
+  const av = f.av;
+  const an = cuadroFijo || animacion(f);
+  if (!av || !listo(f.img) || !an) {
+    // sin dibujo: "Zonalín" de respaldo
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = f.color.base;
+    ctx.beginPath(); ctx.ellipse(0, -f.alto * 0.35, f.ancho * 0.42, f.alto * 0.35, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -f.alto * 0.82, f.alto * 0.17, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  const s = f.escala * (escalaExtra || 1);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(f.mira * s, s);
+  ctx.drawImage(f.img, an.cuadro * av.w, an.fila * av.h, av.w, av.h, -f.centroX, -f.pies, av.w, av.h);
+  ctx.restore();
+}
+
+function dibujarLuchador(f) {
+  if (f.estado !== "vivo") return;
+  // rastro de vuelo
+  for (const r of f.rastro) {
+    ctx.globalAlpha = 0.5 * (1 - r.t / 0.35);
+    ctx.fillStyle = f.color.base;
+    ctx.beginPath(); ctx.arc(r.x, r.y, 18 * (1 - r.t / 0.35), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // sombra en la plataforma
+  if (f.suelo) {
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath(); ctx.ellipse(f.x, f.y + 2, f.ancho * 0.5, 9, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  if (f.invulnerable > 0 && Math.floor(f.invulnerable * 12) % 2) ctx.globalAlpha = 0.45;
+  ctx.save();
+  if (f.destello > 0) ctx.filter = "brightness(2.6) saturate(0.2)";
+  else if (f.aturdido > 0.25) { ctx.translate(f.x, f.y - f.alto / 2); ctx.rotate(f.animT * 14 * f.mira); ctx.translate(-f.x, -(f.y - f.alto / 2)); }
+  dibujarSprite(f, f.x, f.y);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  // v0.11: burbuja del escudo; se encoge al gastarse y se pone roja cuando está por romperse
+  if (f.defiende) {
+    const carga = limitar(f.escudo, 0, 1);
+    const rr = Math.max(f.ancho, f.alto) * 0.62 * (0.55 + 0.45 * carga);
+    const col = carga < 0.3 ? "#ff5a3c" : "#ffd650";
+    ctx.save();
+    ctx.beginPath(); ctx.arc(f.x, f.y - f.alto / 2, rr, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.22 + 0.08 * Math.sin(f.animT * 12); ctx.fillStyle = col; ctx.fill();
+    ctx.globalAlpha = 0.9; ctx.lineWidth = 6; ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 18; ctx.stroke();
+    ctx.restore();
+  }
+  // arco del golpe
+  if (f.ataque) {
+    const d = ATAQUES[f.ataque.tipo];
+    if (f.ataque.t >= d.inicio && f.ataque.t <= d.inicio + d.activo + 0.05) {
+      const k = (f.ataque.t - d.inicio) / (d.activo + 0.05);
+      ctx.save();
+      ctx.strokeStyle = f.color.base; ctx.shadowColor = f.color.brillo; ctx.shadowBlur = 16;
+      ctx.lineWidth = f.ataque.tipo === "fuerte" ? 12 : 7;
+      ctx.globalAlpha = 1 - k;
+      const cx = f.x + f.mira * f.ancho * 0.3, cy = f.y - f.alto * 0.55, r = d.alcance * 0.8;
+      ctx.beginPath();
+      // v0.10: arco según la zona: sobre la cabeza, bajo los pies o bajito enfrente
+      if (d.zona === "arriba") ctx.arc(f.x, f.y - f.alto * 0.6, r + 20, Math.PI * 1.08 + k * 0.25 * f.mira, Math.PI * 1.92 + k * 0.25 * f.mira);
+      else if (d.zona === "abajo") ctx.arc(f.x, f.y - f.alto * 0.15, r + 10, Math.PI * 0.12, Math.PI * 0.88);
+      else if (d.zona === "bajo") { if (f.mira > 0) ctx.ellipse(cx, f.y - 14, r, r * 0.35, 0, -0.9 + k * 0.5, 1.2 + k * 0.5); else ctx.ellipse(cx, f.y - 14, r, r * 0.35, 0, Math.PI - 1.2 - k * 0.5, Math.PI + 0.9 - k * 0.5); }
+      else if (f.mira > 0) ctx.arc(cx, cy, r, -1.1 + k * 0.6, 0.9 + k * 0.6);
+      else ctx.arc(cx, cy, r, Math.PI - 0.9 - k * 0.6, Math.PI + 1.1 - k * 0.6);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+  // nombre arriba
+  ctx.save();
+  // v0.2: el nombre se mide en pixeles de pantalla (no se encoge con la cámara)
+  const u = 1 / ZOOM;
+  ctx.font = `600 ${Math.round(19 * u)}px Oswald, 'Arial Narrow', sans-serif`;
+  ctx.textAlign = "center";
+  const ny = f.y - f.alto - 12 * u;
+  const humano = f.control === "humano" && performance.now() - f.ultimaEntrada < AFK_MS;
+  const etiqueta = (humano ? "🎮 " : "") + f.nombre + (f.esMio ? " (tú)" : "");   // v0.3: 🎮 = lo controla una persona; v0.5: (tú) en modo jugador
+  ctx.lineWidth = 4 * u; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.strokeText(etiqueta, f.x, ny);
+  ctx.fillStyle = f.color.texto; ctx.fillText(etiqueta, f.x, ny);
+  ctx.fillStyle = f.color.base;
+  ctx.beginPath(); ctx.moveTo(f.x - 6 * u, ny + 5 * u); ctx.lineTo(f.x + 6 * u, ny + 5 * u); ctx.lineTo(f.x, ny + 12 * u); ctx.fill();
+  ctx.restore();
+}
+
+function colorDano(d) {
+  if (d < 40) return "#ffffff";
+  if (d < 80) return "#ffe066";
+  if (d < 130) return "#ff9a1f";
+  return "#ff3b3b";
+}
+
+function dibujarHUD() {
+  const lista = pelea.luchadores;
+  // v0.3: una tarjeta por luchador; se achican si son muchos
+  const n = lista.length, k = Math.min(1, 1840 / (n * 380));
+  const anchoT = 360 * k, sep = 20 * k, total = n * anchoT + (n - 1) * sep;
+  lista.forEach((f, i) => {
+    ctx.save();
+    ctx.translate(960 - total / 2 + i * (anchoT + sep), 1056 - 108 * k);
+    ctx.scale(k, k);
+    const x = 0, y = 0, w = 360, h = 108;
+    ctx.save();
+    ctx.fillStyle = "rgba(6,3,10,0.88)";
+    ctx.beginPath();
+    ctx.moveTo(x + 16, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h - 16); ctx.lineTo(x + w - 16, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + 16); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = f.color.base; ctx.fillRect(x, y, w, 4);
+    // retrato
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x + 8, y + 10, 88, 88); ctx.clip();
+    ctx.fillStyle = "rgba(255,255,255,0.05)"; ctx.fillRect(x + 8, y + 10, 88, 88);
+    if (f.av && listo(f.img)) {
+      const e = 76 / Math.max(f.av.caja ? f.av.caja[3] - f.av.caja[1] : f.av.h, 8);
+      ctx.translate(x + 52, y + 94);
+      ctx.scale(e, e);
+      ctx.drawImage(f.img, 0, f.av.anim.idle[0] * f.av.h, f.av.w, f.av.h, -f.centroX, -f.pies, f.av.w, f.av.h);
+    }
+    ctx.restore();
+    ctx.font = "600 24px Oswald, 'Arial Narrow', sans-serif";
+    ctx.fillStyle = f.color.texto; ctx.textAlign = "left";
+    ctx.fillText(f.nombre, x + 108, y + 34);
+    ctx.font = "700 52px Oswald, 'Arial Narrow', sans-serif";
+    const tiembla = f.destello > 0 ? azar(-4, 4) : 0;
+    ctx.lineWidth = 6; ctx.strokeStyle = "#000";
+    const txt = Math.round(f.dano) + "%";
+    ctx.strokeText(txt, x + 108 + tiembla, y + 90 + tiembla);
+    ctx.fillStyle = colorDano(f.dano); ctx.fillText(txt, x + 108 + tiembla, y + 90 + tiembla);
+    // vidas
+    for (let k = 0; k < CFG.vidas; k++) {
+      ctx.fillStyle = k < f.vidas ? f.color.base : "rgba(255,255,255,0.15)";
+      const vx = x + w - 26 - k * 26, vy = y + 30;
+      ctx.beginPath(); ctx.moveTo(vx, vy - 9); ctx.lineTo(vx + 9, vy); ctx.lineTo(vx, vy + 9); ctx.lineTo(vx - 9, vy); ctx.closePath(); ctx.fill();
+    }
+    // v0.3: K.O. hechos
+    if (f.kos) {
+      ctx.font = "600 24px Oswald, 'Arial Narrow', sans-serif"; ctx.textAlign = "right";
+      ctx.fillStyle = f.color.base; ctx.fillText(f.kos + " K.O.", x + w - 14, y + 90);
+    }
+    ctx.restore();
+    ctx.restore();
+  });
+  // reloj
+  if (pelea.fase === "pelea") {
+    const s = Math.max(0, Math.ceil(pelea.reloj));
+    ctx.save();
+    ctx.font = "700 44px 'Share Tech Mono', Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 6; ctx.strokeStyle = "#000";
+    const t = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    ctx.strokeText(t, 960, 70);
+    ctx.fillStyle = s <= 10 ? "#ff3b3b" : "#ffe2a3"; ctx.fillText(t, 960, 70);
+    ctx.restore();
+  }
+}
+
+function letrero(txt, y, tam, color, alfa, escala) {
+  ctx.save();
+  ctx.globalAlpha = alfa;
+  ctx.translate(960, y);
+  ctx.scale(escala || 1, escala || 1);
+  ctx.font = `700 ${tam}px Oswald, 'Arial Narrow', sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineWidth = tam / 7; ctx.strokeStyle = "#000"; ctx.lineJoin = "round";
+  ctx.strokeText(txt, 0, 0);
+  ctx.shadowColor = color; ctx.shadowBlur = 30;
+  ctx.fillStyle = color; ctx.fillText(txt, 0, 0);
+  ctx.restore();
+}
+
+function dibujarIntro() {
+  const t = pelea.t;
+  const [a, b] = pelea.luchadores;
+  if (t < 2.2 && pelea.luchadores.length > 2) {   // v0.3: todos contra todos
+    const k = limitar(t / 0.4, 0, 1);
+    letrero("PELEA EN EL ZONALVERSO", 300, 64, "#ffb000", k, 0.8 + 0.2 * k);
+    letrero("¡TODOS CONTRA TODOS!", 420, 70, "#ffffff", limitar((t - 0.5) / 0.3, 0, 1));
+    letrero(pelea.luchadores.length + " luchadores", 500, 34, "#39ff6a", limitar((t - 0.9) / 0.3, 0, 1));
+  } else if (t < 2.2) {
+    const k = limitar(t / 0.4, 0, 1);
+    letrero("PELEA EN EL ZONALVERSO", 300, 64, "#ffb000", k, 0.8 + 0.2 * k);
+    const desliza = (1 - limitar((t - 0.3) / 0.5, 0, 1)) * 900;
+    ctx.save();
+    ctx.font = "700 56px Oswald, 'Arial Narrow', sans-serif";
+    ctx.textBaseline = "middle"; ctx.lineWidth = 8; ctx.strokeStyle = "#000";
+    ctx.textAlign = "right";
+    ctx.strokeText(a.nombre, 880 - desliza, 420); ctx.fillStyle = a.color.base; ctx.fillText(a.nombre, 880 - desliza, 420);
+    ctx.textAlign = "left";
+    ctx.strokeText(b.nombre, 1040 + desliza, 420); ctx.fillStyle = b.color.base; ctx.fillText(b.nombre, 1040 + desliza, 420);
+    ctx.restore();
+    letrero("VS", 420, 70, "#ffffff", limitar((t - 0.6) / 0.3, 0, 1));
+    if (pelea.apuesta) letrero(`Apuesta: ${pelea.apuesta} ZP`, 500, 34, "#39ff6a", limitar((t - 0.9) / 0.3, 0, 1));
+  } else {
+    const n = 3 - Math.floor((t - 2.2) / 0.5);
+    const frac = ((t - 2.2) % 0.5) / 0.5;
+    if (n >= 1) letrero(String(n), 360, 160, "#ffe2a3", 1 - frac * 0.6, 1.4 - frac * 0.4);
+    else letrero("¡A PELEAR!", 360, 120, "#ff7a00", 1, 1);
+  }
+}
+
+function dibujarFinal() {
+  const t = pelea.t, g = pelea.ganador;
+  const k = limitar(t / 0.5, 0, 1);
+  if (g) {
+    letrero("¡GANA " + g.nombre.toUpperCase() + "!", 260, 84, g.color.base, k, 0.7 + 0.3 * k);
+    // el ganador grande en el centro
+    if (g.av && listo(g.img)) {
+      ctx.save(); ctx.globalAlpha = k;
+      const an = { fila: g.av.anim.idle[0], cuadro: Math.floor(t * 6) % g.av.anim.idle[1] };
+      g.mira = 1;
+      dibujarSprite(g, 960, 640, 1.6, an);
+      ctx.restore();
+    }
+    if (pelea.apuesta) letrero(`+${pelea.apuesta} ZP`, 720, 44, "#39ff6a", limitar((t - 0.8) / 0.4, 0, 1));
+  } else {
+    letrero("¡EMPATE!", 300, 96, "#ffe2a3", k);
+  }
+}
+
+function dibujar() {
+  ctx.clearRect(0, 0, W, H);
+  if (cortina > 0.01) { ctx.fillStyle = `rgba(6,3,10,${cortina})`; ctx.fillRect(0, 0, W, H); }
+  if (!pelea && particulas.length === 0) return;
+  ctx.save();
+  if (temblor > 0.5) ctx.translate(azar(-temblor, temblor) * 0.7, azar(-temblor, temblor) * 0.7);
+  ctx.scale(ZOOM, ZOOM);   // v0.2: cámara alejada
+  if (pelea) {
+    const entrada = pelea.fase === "intro" ? limitar(pelea.t / 0.6, 0, 1) : pelea.fase === "final" ? 1 - limitar((pelea.t - 6) / 1, 0, 1) : 1;
+    ctx.globalAlpha = entrada;
+    dibujarEscenario();
+    if (pelea.fase !== "final") { for (const f of pelea.luchadores) dibujarLuchador(f); dibujarProyectiles(); }   // v0.4
+    ctx.globalAlpha = 1;
+  }
+  for (const p of particulas) {
+    const v = 1 - p.t / p.vida;
+    if (p.anillo) {
+      ctx.strokeStyle = p.color; ctx.globalAlpha = v; ctx.lineWidth = 6 * v / ZOOM * 0.7;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.radio * (1 - v * 0.8), 0, Math.PI * 2); ctx.stroke();
+    } else {
+      ctx.globalAlpha = v; ctx.fillStyle = p.color;
+      const tam = p.tam / ZOOM * 0.6;   // v0.2: chispas visibles con la cámara alejada
+      ctx.fillRect(p.x - tam / 2, p.y - tam / 2, tam, tam);
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.scale(1 / ZOOM, 1 / ZOOM);   // v0.2: los textos flotantes se dibujan a tamaño de pantalla
+  for (const t of textos) {
+    const v = 1 - t.t / t.vida;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, v * 2);
+    ctx.font = `700 ${t.tam}px Oswald, 'Arial Narrow', sans-serif`;
+    ctx.textAlign = "center"; ctx.lineWidth = t.tam / 6; ctx.strokeStyle = "#000";
+    const y = t.y * ZOOM - t.t * 60, x = t.x * ZOOM;
+    ctx.strokeText(t.txt, x, y); ctx.fillStyle = t.color; ctx.fillText(t.txt, x, y);
+    ctx.restore();
+  }
+  ctx.restore();
+  if ((URLP.has("jugar") || MODO_JUGADOR) && !enOBS && !TACTIL) {   // v0.6: con botones táctiles no hace falta la ayuda del teclado   // v0.3: ayuda de controles (solo en el navegador); v0.5: también al jugador
+    ctx.save();
+    ctx.font = "600 22px Oswald, 'Arial Narrow', sans-serif"; ctx.fillStyle = "rgba(255,226,163,0.85)"; ctx.textAlign = "left";
+    ctx.fillText("Teclado: A/D o flechas = mover · W/Espacio = saltar (3 veces) · S = bajar · J = golpe · K = fuerte (corriendo = embestida) · L = escudo", 24, 36);   // v0.11
+    ctx.fillText("Control: stick o cruceta = mover · A = saltar · X = golpe · B/Y = fuerte · LB/RB/gatillos = escudo", 24, 66);
+    ctx.fillText("Con dirección: W + J = golpe arriba · S + J = pisotón (en el aire) o barrida (en el piso)", 24, 96);   // v0.10
+    if (!MODO_JUGADOR) ctx.fillText("Público (prueba): 1 = pez · 2 = beso · 3 = abrazo bomba", 24, 126);   // v0.4
+    ctx.restore();
+  }
+  if (pelea) {
+    if (pelea.fase !== "final") dibujarHUD();
+    if (pelea.fase === "intro") dibujarIntro();
+    if (pelea.fase === "final") dibujarFinal();
+  }
+}
+
+let ultimo = performance.now(), acumulado = 0;
+const PASO = 1 / 120;
+// v0.3: teclado y control de consola (Gamepad API) para el luchador "local"
+const teclas = {};
+const MAPA_TECLAS = { KeyA: "izq", ArrowLeft: "izq", KeyD: "der", ArrowRight: "der", KeyW: "arriba", ArrowUp: "arriba", Space: "arriba",
+  KeyS: "abajo", ArrowDown: "abajo", KeyJ: "golpe", KeyZ: "golpe", KeyK: "fuerte", KeyX: "fuerte",
+  KeyL: "escudo", KeyC: "escudo" };   // v0.11
+addEventListener("keydown", (e) => { const b = MAPA_TECLAS[e.code]; if (b) { teclas[b] = true; e.preventDefault(); } });
+addEventListener("keyup", (e) => { const b = MAPA_TECLAS[e.code]; if (b) { teclas[b] = false; e.preventDefault(); } });
+addEventListener("blur", () => { for (const b of BOTONES) teclas[b] = false; });
+// v0.6: control táctil. Cada dedo se sigue por separado: se puede apretar SALTO y ▶ a la vez, o deslizar de ◀ a ▶.
+const tactilApretado = {};
+const dedos = new Map();   // dedo (pointerId) -> botón que está tocando
+function botonEn(x, y) {
+  const el = document.elementFromPoint(x, y);
+  return el && el.dataset && el.dataset.b && BOTONES.includes(el.dataset.b) ? el.dataset.b : null;
+}
+function repasarDedos() {
+  for (const b of BOTONES) tactilApretado[b] = false;
+  for (const b of dedos.values()) if (b) tactilApretado[b] = true;
+  for (const el of document.querySelectorAll("#tactil .bt[data-b]")) el.classList.toggle("on", !!tactilApretado[el.dataset.b]);
+}
+if (TACTIL) {
+  const tocar = (ev) => {
+    if (ev.target && ev.target.id === "pantallaCompleta") return;
+    const antes = dedos.get(ev.pointerId), ahora = botonEn(ev.clientX, ev.clientY);
+    if (ev.type === "pointermove" && !dedos.has(ev.pointerId)) return;
+    dedos.set(ev.pointerId, ahora);
+    if (ahora && ahora !== antes && navigator.vibrate) navigator.vibrate(12);
+    repasarDedos();
+    ev.preventDefault();
+  };
+  const soltar = (ev) => { dedos.delete(ev.pointerId); repasarDedos(); };
+  addEventListener("pointerdown", tocar, { passive: false });
+  addEventListener("pointermove", tocar, { passive: false });
+  addEventListener("pointerup", soltar);
+  addEventListener("pointercancel", soltar);
+  addEventListener("contextmenu", (ev) => ev.preventDefault());
+  addEventListener("blur", () => { dedos.clear(); repasarDedos(); });
+  // ⛶ = pantalla completa y acostado (en Android; en iPhone Safari no se puede)
+  document.getElementById("pantallaCompleta").addEventListener("click", async () => {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      else await document.exitFullscreen();
+      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
+    } catch (e) { console.log("[arena] pantalla completa no disponible", e); }
+  });
+}
+// v0.5: lee teclado + control (lo usan el luchador local y el modo jugador)
+function leerBotones() {
+  const e = {};
+  for (const b of BOTONES) e[b] = !!teclas[b];
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const g of pads) {
+    if (!g) continue;
+    const bt = (i) => !!(g.buttons[i] && g.buttons[i].pressed);
+    const ax = g.axes[0] || 0, ay = g.axes[1] || 0;
+    e.izq = e.izq || ax < -0.4 || bt(14);
+    e.der = e.der || ax > 0.4 || bt(15);
+    e.arriba = e.arriba || bt(0) || bt(12);
+    e.abajo = e.abajo || ay > 0.6 || bt(13);
+    e.golpe = e.golpe || bt(2);
+    e.fuerte = e.fuerte || bt(1) || bt(3);
+    e.escudo = e.escudo || bt(4) || bt(5) || bt(6) || bt(7);   // v0.11: LB, RB y gatillos
+  }
+  for (const b of BOTONES) e[b] = e[b] || !!tactilApretado[b];   // v0.6: botones táctiles
+  return e;
+}
+function leerControlLocal() {
+  const f = pelea && pelea.luchadores.find((x) => x.local);
+  if (!f) return;
+  const e = leerBotones();
+  if (BOTONES.some((b) => e[b] !== !!f.entrada[b])) ponerEntrada(f, e);
+}
+
+function ciclo(ahora) {
+  if (MODO_JUGADOR) {   // v0.5: el jugador no calcula la pelea, solo dibuja lo que manda la Arena
+    const dt = Math.min(0.1, (ahora - ultimo) / 1000);
+    ultimo = ahora;
+    mandarBotones();
+    actualizarEspejo(dt);
+    dibujar();
+    dibujarEstadoJugador();
+    requestAnimationFrame(ciclo);
+    return;
+  }
+  leerControlLocal();
+  acumulado += Math.min(0.1, (ahora - ultimo) / 1000) * CFG.rapido;
+  ultimo = ahora;
+  while (acumulado >= PASO) { actualizar(PASO); acumulado -= PASO; }
+  dibujar();
+  requestAnimationFrame(ciclo);
+}
+
+// ---------- Conexión con Streamer.bot ----------
+let zc = null;
+if (!MODO_JUGADOR) try {   // v0.5: el modo jugador no habla con Streamer.bot
+  zc = ZonalConexion.crear({ nombre: "arena" });
+  zc.alCustom("zonal.pelea.inicio", (d) => empezar(d));
+  zc.alCustom("zonal.arena.lanzar", (d) => lanzar(d));   // v0.4
+  zc.alCustom("zonal.pelea.cancelar", (d) => { if (pelea && (!d.id || d.id === pelea.id)) { pelea = null; } });
+} catch (e) { console.warn("[arena] sin conexión con Streamer.bot", e); }
+
+// ---------- v0.5: Sala local (Arena en casa) ----------
+// La Arena (OBS) calcula la pelea y manda ~15 fotos por segundo; los jugadores dibujan esas fotos y mandan botones.
+const sala = { ws: null, abierta: false, arena: false, jugadores: new Set() };
+const SALA_PUBLICA = "wss://zonal-arena.zonalcarlo.workers.dev/sala";   // v0.12.1 (la dirección no es secreta; la llave sí)
+let pausaEspejo = false, enviadoEn = 0, enviadoClave = "";
+function direccionSala() {
+  const s = URLP.get("sala");
+  if (s && /^wss?:\/\//.test(s)) return s;
+  if (location.protocol === "https:") return SALA_PUBLICA;   // v0.12.1: la página pública va a la sala de Cloudflare
+  return "ws://" + (DESDE_SALA ? location.host : "127.0.0.1:8790") + "/sala";
+}
+function conectarSala() {
+  const rol = MODO_JUGADOR ? "jugador&nombre=" + encodeURIComponent(NOMBRE_JUGADOR) : "arena";
+  let ws;
+  // v0.7: la sala de Cloudflare pide llave (la local no); v0.12.1: también después de # (así no llega al servidor de la página)
+  const llave = URLP.get("llave") || new URLSearchParams(location.hash.slice(1)).get("llave");
+  try { ws = new WebSocket(direccionSala() + "?rol=" + rol + (llave ? "&llave=" + encodeURIComponent(llave) : "")); } catch (e) { setTimeout(conectarSala, 3000); return; }
+  sala.ws = ws;
+  ws.onopen = () => { sala.abierta = true; console.log("[arena] sala conectada como", MODO_JUGADOR ? NOMBRE_JUGADOR : "Arena"); };
+  ws.onclose = () => {
+    sala.abierta = false; sala.arena = false; sala.jugadores.clear();
+    if (MODO_JUGADOR) { pelea = null; proyectiles = []; }
+    setTimeout(conectarSala, 3000);   // la sala puede abrirse después: reintenta solo
+  };
+  ws.onerror = () => {};
+  ws.onmessage = (ev) => {
+    let d;
+    try { d = JSON.parse(ev.data); } catch (e) { return; }
+    if (!d || typeof d !== "object") return;
+    if (MODO_JUGADOR) recibirComoJugador(d); else recibirComoArena(d);
+  };
+}
+function enviarSala(obj) { if (sala.abierta && sala.ws.readyState === 1) sala.ws.send(JSON.stringify(obj)); }
+
+// --- Lado Arena ---
+function luchadorDe(nombre) {
+  const n = String(nombre || "").toLowerCase();
+  return (pelea && pelea.luchadores.find((f) => f.nombre.toLowerCase() === n)) || null;
+}
+// Solo en ?demo: el jugador que entra toma el primer luchador libre (en las peleas de verdad ya viene con su nombre)
+function asignarJugador(nombre) {
+  if (!URLP.has("demo") || !pelea || pelea.fase === "final" || luchadorDe(nombre)) return;
+  const f = pelea.luchadores.find((x) => !x.local && !x.deSala);
+  if (f) { f.nombre = nombre; f.deSala = true; f.control = "humano"; }
+}
+function recibirComoArena(d) {
+  const de = String(d.de || "");
+  if (d.t === "entra") { sala.jugadores.add(de); asignarJugador(de); }
+  else if (d.t === "sale") { sala.jugadores.delete(de); const f = luchadorDe(de); if (f) ponerEntrada(f, {}); }
+  else if (d.t === "botones") {
+    const f = luchadorDe(de);
+    if (!f) return;
+    const b = {};
+    for (const k of BOTONES) b[k] = !!(d.b && d.b[k]);
+    f.control = "humano";   // con 5 s sin tocar nada vuelve a pelear solo (igual que v0.3)
+    ponerEntrada(f, b);
+  }
+  else if (d.t === "pide") mandarDibujos(d.a);   // v0.12
+}
+// v0.12: lee el PNG del avatar (una sola vez) y lo deja en texto base64
+async function base64De(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const b = new Uint8Array(await r.arrayBuffer());
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+// v0.12: solo manda dibujos de quienes están en la pelea actual (nadie puede bajarse todos los avatares)
+async function mandarDibujos(claves) {
+  if (!pelea || !Array.isArray(claves)) return;
+  for (const c0 of claves.slice(0, MAX_LUCHADORES)) {
+    const c = String(c0).toLowerCase();
+    const f = pelea.luchadores.find((x) => x.avatar === c && x.av);
+    if (!f) continue;
+    const ahora = performance.now();
+    if (ahora - (dibujosMandados[c] || -1e9) < DIBUJO.repetirMs) continue;
+    dibujosMandados[c] = ahora;
+    try {
+      const datos = dibujosB64[c] || (dibujosB64[c] = await base64De(SPRITES + encodeURI(f.av.archivo)));
+      const n = Math.ceil(datos.length / DIBUJO.pedazo);
+      if (n > DIBUJO.maxPedazos) { console.log("[arena] dibujo muy grande, no se manda:", c); continue; }
+      for (let i = 0; i < n; i++) colaDibujos.push({ t: "dibujo", a: c, i, n, av: i === 0 ? f.av : undefined, d: datos.slice(i * DIBUJO.pedazo, (i + 1) * DIBUJO.pedazo) });
+    } catch (e) { console.log("[arena] no se pudo leer el dibujo de", c, e); dibujosMandados[c] = 0; }
+  }
+}
+// v0.12: un pedazo a la vez, sin llenar la conexión (las fotos de la pelea siguen pasando)
+function mandarPedazoDibujo() {
+  if (!colaDibujos.length || !sala.abierta || sala.ws.readyState !== 1 || sala.ws.bufferedAmount > 256 * 1024) return;
+  if (!sala.jugadores.size) { colaDibujos.length = 0; return; }
+  enviarSala(colaDibujos.shift());
+}
+let idProyectil = 0;
+function foto() {
+  const ev = grabar || [];
+  grabar = [];
+  if (!pelea) return { t: "foto", pelea: null, ev };
+  const L = pelea.luchadores, ahora = performance.now(), r = (v, k) => Math.round(v * k) / k;
+  return {
+    t: "foto", vidas: CFG.vidas, tb: Math.round(temblor), pa: pausa > 0 ? 1 : 0, ev,
+    pelea: {
+      id: pelea.id, ap: pelea.apuesta, fase: pelea.fase, t: r(pelea.t, 100), reloj: r(pelea.reloj, 10),
+      g: pelea.ganador ? L.indexOf(pelea.ganador) : -1,
+      L: L.map((f) => ({
+        n: f.nombre, a: f.avatar, x: Math.round(f.x), y: Math.round(f.y), vx: Math.round(f.vx), vy: Math.round(f.vy),
+        m: f.mira, s: f.suelo ? 1 : 0, e: f.estado, d: Math.round(f.dano), v: f.vidas, k: f.kos,
+        at: f.ataque ? [f.ataque.tipo, r(f.ataque.t, 1000)] : 0,
+        au: r(Math.max(-1, f.aturdido), 100), iv: r(Math.max(-1, f.invulnerable), 100), de: r(Math.max(-1, f.destello), 100),
+        h: f.control === "humano" && ahora - f.ultimaEntrada < AFK_MS ? 1 : 0,
+        es: f.defiende ? Math.max(0.01, r(f.escudo, 100)) : 0,   // v0.11: escudo arriba (y cuánto le queda)
+      })),
+      P: proyectiles.map((p) => ({
+        id: p.id || (p.id = ++idProyectil), tp: p.tipo, x: Math.round(p.x), y: Math.round(p.y),
+        vx: Math.round(p.vx || 0), vy: Math.round(p.vy || 0), r: r(p.rot || 0, 100), ra: p.rareza || "", au: p.autor || "", ar: p.archivo || "", t: r(p.t, 100),
+      })),
+    },
+  };
+}
+
+// --- Lado jugador ---
+function recibirComoJugador(d) {
+  if (d.t === "hola") sala.arena = !!d.arena;
+  else if (d.t === "arena") { sala.arena = !!d.lista; if (!d.lista) { pelea = null; proyectiles = []; } }
+  else if (d.t === "foto") { sala.arena = true; aplicarFoto(d); pedirDibujos(); }
+  else if (d.t === "dibujo") recibirDibujo(d);   // v0.12
+}
+// v0.12: pide a la Arena los dibujos que le faltan (de nuevo cada pedirCadaMs si no llegan)
+function pedirDibujos() {
+  if (!DIBUJOS_POR_SALA || !pelea) return;
+  const ahora = performance.now(), faltan = [];
+  for (const f of pelea.luchadores) {
+    const c = f.avatar, p = dibujosPartes[c];
+    if (!c || dibujosListos[c] || faltan.includes(c)) continue;
+    if (ahora - (dibujosPedidos[c] || -1e9) < DIBUJO.pedirCadaMs || (p && ahora - p.ultima < 2000)) continue;   // ya viene en camino
+    dibujosPedidos[c] = ahora; faltan.push(c);
+  }
+  if (faltan.length) enviarSala({ t: "pide", a: faltan });
+}
+// v0.12: junta los pedazos; cuando están todos, arma la imagen y vuelve a medir a los luchadores con ese avatar
+function recibirDibujo(d) {
+  const c = String(d.a || "").toLowerCase(), n = d.n | 0, i = d.i | 0;
+  if (!DIBUJOS_POR_SALA || !c || dibujosListos[c] || n < 1 || n > DIBUJO.maxPedazos || i < 0 || i >= n || typeof d.d !== "string") return;
+  let p = dibujosPartes[c];
+  if (!p || p.n !== n) p = dibujosPartes[c] = { n, partes: new Array(n), faltan: n, av: null, ultima: 0 };
+  p.ultima = performance.now();
+  if (i === 0 && d.av && typeof d.av.archivo === "string") p.av = d.av;
+  if (p.partes[i] === undefined) { p.partes[i] = d.d; p.faltan--; }
+  if (p.faltan > 0 || !p.av) return;
+  delete dibujosPartes[c];
+  const img = new Image();
+  img.src = "data:image/png;base64," + p.partes.join("");
+  imagenes[p.av.archivo] = img;
+  dibujosListos[c] = p.av;
+  if (pelea) for (const f of pelea.luchadores) if (f.avatar === c) medirLuchador(f, p.av);
+}
+function aplicarFoto(d) {
+  const ahora = performance.now();
+  if (d.vidas) CFG.vidas = d.vidas;
+  temblor = d.tb || 0;
+  pausaEspejo = !!d.pa;
+  const fp = d.pelea;
+  if (!fp) { pelea = null; proyectiles = []; }
+  else {
+    if (!pelea || pelea.id !== fp.id || pelea.luchadores.length !== fp.L.length) {   // pelea nueva: se crean sus luchadores
+      totalLuchadores = fp.L.length;
+      pelea = { id: fp.id, apuesta: fp.ap, luchadores: fp.L.map((x, i) => crearLuchador({ nombre: x.n, avatar: x.a }, i)),
+        fase: fp.fase, t: fp.t, reloj: fp.reloj, ganador: null };
+      particulas = []; textos = []; proyectiles = [];
+    }
+    if (pelea.fase !== fp.fase || Math.abs(pelea.t - fp.t) > 0.3) pelea.t = fp.t;
+    pelea.fase = fp.fase; pelea.reloj = fp.reloj; pelea.apuesta = fp.ap;
+    pelea.ganador = fp.g >= 0 ? pelea.luchadores[fp.g] : null;
+    fp.L.forEach((x, i) => {
+      const f = pelea.luchadores[i];
+      if (f.estado !== x.e || Math.hypot(f.x - x.x, f.y - x.y) > 400) { f.x = x.x; f.y = x.y; }   // reaparece o brinco grande: sin suavizar
+      Object.assign(f, {
+        nombre: x.n, objX: x.x, objY: x.y, fotoEn: ahora, vx: x.vx, vy: x.vy, mira: x.m, suelo: !!x.s, estado: x.e,
+        dano: x.d, vidas: x.v, kos: x.k, aturdido: x.au, invulnerable: x.iv, destello: x.de,
+        control: x.h ? "humano" : "npc", ultimaEntrada: x.h ? ahora : 0, esMio: x.n.toLowerCase() === NOMBRE_JUGADOR.toLowerCase(),
+      });
+      f.defiende = !!x.es; if (x.es) f.escudo = x.es;   // v0.11
+      if (!x.at) f.ataque = null;
+      else if (!f.ataque || f.ataque.tipo !== x.at[0] || Math.abs(f.ataque.t - x.at[1]) > 0.1) f.ataque = { tipo: x.at[0], t: x.at[1], pegados: [] };
+    });
+    const antes = new Map(proyectiles.map((p) => [p.id, p]));
+    proyectiles = (fp.P || []).map((q) => {
+      const p = antes.get(q.id) || { id: q.id, x: q.x, y: q.y };
+      Object.assign(p, { tipo: q.tp, objX: q.x, objY: q.y, fotoEn: ahora, vx: q.vx, vy: q.vy, rot: q.r, rareza: RAREZA[q.ra] ? q.ra : "comun", autor: q.au, t: q.t });
+      if (q.ar && !p.img) p.img = imagenPez(q.ar);
+      return p;
+    });
+  }
+  // efectos al final (si la pelea es nueva, ya se limpiaron los de la anterior)
+  for (const e of d.ev || []) {
+    if (e[0] === "c") chispa(e[1], e[2], e[3], e[4], !!e[5]);
+    else if (e[0] === "a") anillo(e[1], e[2], e[3], e[4]);
+    else if (e[0] === "t") texto(e[1], e[2], e[3], e[4], e[5], !!e[6]);
+  }
+}
+// Entre foto y foto (66 ms) se mueve suave: sigue la velocidad un poquito y se acerca a la posición nueva
+function suavizar(o, ahora, dt) {
+  if (o.objX === undefined) return;
+  const edad = pausaEspejo ? 0 : Math.min(0.12, (ahora - o.fotoEn) / 1000);
+  const k = Math.min(1, dt * 18);
+  o.x += (o.objX + (o.vx || 0) * edad - o.x) * k;
+  o.y += (o.objY + (o.vy || 0) * edad - o.y) * k;
+}
+function actualizarEspejo(dt) {
+  actualizarEfectos(dt);
+  if (!pelea) return;
+  pelea.t += dt;
+  const ahora = performance.now();
+  for (const f of pelea.luchadores) {
+    f.animT += dt; f.aturdido -= dt; f.invulnerable -= dt; f.destello -= dt;
+    if (f.ataque && !pausaEspejo) f.ataque.t += dt;
+    suavizar(f, ahora, dt);
+    if (f.estado === "vivo" && Math.hypot(f.vx, f.vy) > 1100 && f.aturdido > 0) f.rastro.push({ x: f.x, y: f.y - f.alto / 2, t: 0 });
+    for (const r2 of f.rastro) r2.t += dt;
+    f.rastro = f.rastro.filter((r2) => r2.t < 0.35);
+  }
+  for (const p of proyectiles) {
+    suavizar(p, ahora, dt);
+    p.t += dt;
+    if (p.tipo === "pez") p.rot += dt * 9 * signo(p.vx);
+  }
+}
+// Manda los botones cuando cambian, y cada 0.25 s mientras haya alguno apretado (para no contar como "AFK")
+function mandarBotones() {
+  const e = leerBotones();
+  const clave = BOTONES.map((b) => (e[b] ? 1 : 0)).join("");
+  const ahora = performance.now();
+  if (clave === enviadoClave && !(clave.includes("1") && ahora - enviadoEn > 250)) return;
+  const b = {};
+  for (const k of BOTONES) if (e[k]) b[k] = 1;
+  enviarSala({ t: "botones", b });
+  enviadoClave = clave; enviadoEn = ahora;
+}
+function dibujarEstadoJugador() {
+  let txt = "🎮 " + NOMBRE_JUGADOR + " · ";
+  if (!sala.abierta) txt += "buscando la sala…";
+  else if (!sala.arena) txt += "esperando a la Arena…";
+  else if (!pelea) txt += "esperando la próxima pelea…";
+  else txt += pelea.luchadores.some((f) => f.esMio) ? "¡estás en la pelea!" : "mirando (no estás en esta pelea)";
+  ctx.save();
+  ctx.font = "600 26px Oswald, 'Arial Narrow', sans-serif"; ctx.textAlign = "right";
+  ctx.lineWidth = 5; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.strokeText(txt, 1896, 44);
+  ctx.fillStyle = sala.abierta && sala.arena ? "#39ff6a" : "#ffe2a3"; ctx.fillText(txt, 1896, 44);
+  ctx.restore();
+}
+if (USAR_SALA) {
+  conectarSala();
+  if (!MODO_JUGADOR) {
+    grabar = [];
+    setInterval(() => {   // ~15 fotos por segundo, solo si hay alguien mirando
+      if (sala.abierta && sala.jugadores.size) enviarSala(foto());
+      else grabar = [];
+    }, 66);
+    setInterval(mandarPedazoDibujo, DIBUJO.cadaMs);   // v0.12
+  }
+  // v0.7: en Cloudflare, un "ping" cada 30 s mantiene viva la conexión (lo contesta Cloudflare sin costo)
+  if (/^wss:/.test(direccionSala())) setInterval(() => { if (sala.abierta && sala.ws.readyState === 1) sala.ws.send("ping"); }, 30000);
+}
+
+// ---------- Modo demo ----------
+function demo() {
+  const todos = Object.keys(window.ZONAL_AVATARES || {}).filter((k) => {
+    const a = window.ZONAL_AVATARES[k];
+    return a.caja && a.anim.walk && a.anim.jump;
+  });
+  const pedidos = (URLP.get("demo") || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const elegir = (i) => pedidos[i] && window.ZONAL_AVATARES[pedidos[i]] ? pedidos[i] : todos[entero(0, todos.length - 1)];
+  // v0.3: ?n=4 luchadores; ?jugar = el primero lo controlas tú
+  const n = limitar(Math.max(pedidos.length, Number(URLP.get("n")) || 2), 2, MAX_LUCHADORES);
+  const luchadores = [];
+  for (let i = 0; i < n; i++) {
+    const av = elegir(i);
+    const tu = i === 0 && URLP.has("jugar");
+    luchadores.push({ nombre: av, avatar: av, control: tu ? "humano" : "npc", local: tu });
+  }
+  empezar({ id: "demo-" + Date.now(), luchadores, apuesta: n === 2 ? 100 : 0 });   // v0.5: id distinto en cada demo (el jugador nota la pelea nueva)
+  for (const j of sala.jugadores) asignarJugador(j);   // v0.5: los jugadores de la sala vuelven a tener luchador
+}
+window.arenaDemo = demo;     // para probar desde la consola
+window.arenaEmpezar = empezar;
+window.arenaEntrada = (nombre, botones) => ponerEntrada(pelea && pelea.luchadores.find((f) => f.nombre === nombre), botones);   // v0.3
+
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => {
+  requestAnimationFrame(ciclo);
+  if (URLP.has("demo") && !MODO_JUGADOR) setTimeout(demo, 600);
+});
+</script>
+</body>
+</html>
