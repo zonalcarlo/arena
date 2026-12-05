@@ -2,11 +2,12 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<!-- v0.16: menos lag en el celular: tu luchador camina, salta, baja y empieza sus golpes al instante (predicción) y se corrige suave con las fotos; la Arena avisa qué botones ya recibió (q) para medir el lag. ?lag=300 simula lag para probar; ?sinprediccion la apaga. -->
 <!-- v0.15: el stream de Zonal atrás en el modo jugador (página https, o ?stream para probar): botón 📺 cambia entre fondo oscurecido, ventanita y apagado; se recuerda la elección. -->
 <!-- v0.14: "Entrar con Twitch" en la página pública (sin llave): el permiso queda solo en esta pestaña y se borra de la dirección; el nombre lo da la sala (tu usuario de Twitch). Nombres de hasta 25 letras. -->
 <!-- v0.13: zoom en el modo jugador: dos dedos fuera de los botones (o la rueda del ratón); la cámara sigue a tu luchador; doble toque fuera de los botones = vista completa. v0.12.1: lista para la página pública (https): sin ?sala usa la sala de Cloudflare; la llave también puede ir después de # (no viaja al servidor de la página); sin dibujos de peces locales. v0.12: los dibujos de los avatares viajan por la sala: el jugador los pide ("pide") y la Arena manda en pedazos ("dibujo") solo los de la pelea actual. Así la página pública no guarda ningún dibujo. ?dibujos=sala lo fuerza para probar en casa. v0.11: ESCUDO (mantener L / C, LB-RB-gatillos o el botón ESCUDO): bloquea todo, se gasta y se rompe (queda mareado). v0.10: golpe arriba (arriba + GOLPE), pisotón (abajo + GOLPE en el aire) y barrida (abajo + GOLPE en el piso); ▲ en el celular. v0.9: escenario "piedra": losas delgadas de piedra con pasto (plataformas/*.png); ?escenario=vectores = v0.8.2, ?escenario=viejo = el original. v0.8.2: plataformas a la mitad de alto (mismo largo). v0.8.1: la isla grande es una sola línea de pasto y piedra. v0.8: plataformas e isla de piedra con pasto (piezas en escenario/; ?escenario=viejo = las de antes). v0.7: sala en Cloudflare (?sala=wss://...&llave=...) con "ping" cada 30 s. v0.6: botones táctiles para jugar desde el celular. v0.5: Arena en casa (sala local): la Arena manda "fotos" y recibe botones; ?modo=jugador dibuja y manda botones. v0.4: el público lanza peces, besos y abrazos. v0.3: todos contra todos + control humano. v0.1 (J6.1): prototipo de la Arena del Zonalverso. Pelea automática entre avatares de Stream Avatars. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Zonalverso · Arena v0.15</title>
+<title>Zonalverso · Arena v0.16</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -419,7 +420,7 @@ function terminar(ganador, motivo) {
 // ---------- Física ----------
 function sobrePlataforma(f, p) { return f.x >= p.x1 - 6 && f.x <= p.x2 + 6; }
 
-function moverLuchador(f, dt) {
+function moverLuchador(f, dt, ahora = performance.now()) {   // v0.16: "ahora" para repetir pasos del pasado (predicción del celular)
   // gravedad y fricción
   f.vy = Math.min(CFG.caidaMax, f.vy + CFG.gravedad * dt);
   if (f.aturdido > 0) f.vx *= Math.pow(0.35, dt);
@@ -431,7 +432,7 @@ function moverLuchador(f, dt) {
   f.y += f.vy * dt;
   f.suelo = false; f.plat = null;
   for (const p of PLATAFORMAS) {
-    if (!p.solida && performance.now() < f.bajarHasta) continue;
+    if (!p.solida && ahora < f.bajarHasta) continue;
     if (f.vy >= 0 && antesY <= p.y + 1 && f.y >= p.y && sobrePlataforma(f, p)) {
       // golpes muy fuertes rebotan en el piso
       if (f.aturdido > 0 && f.vy > 900) { f.y = p.y; f.vy = -f.vy * 0.45; continue; }
@@ -589,11 +590,16 @@ function actuarHumano(f, dt, defendia) {
   if (toque(f, "abajo") && f.suelo && f.plat && !f.plat.solida) { f.bajarHasta = performance.now() + 260; f.suelo = false; f.y += 2; }
   if (f.cd <= 0) {
     let tipo = null;
-    // v0.10: arriba + golpe = golpe arriba; abajo + golpe = pisotón (en el aire) o barrida (en el piso)
-    if (toque(f, "golpe")) tipo = e.arriba ? "arriba" : e.abajo ? (f.suelo ? "barrida" : "abajo") : f.suelo ? "golpe" : "aereo";
-    else if (toque(f, "fuerte")) tipo = !f.suelo ? "aereo" : Math.abs(f.vx) > CFG.caminar * 0.8 ? "embestida" : "fuerte";
+    if (toque(f, "golpe")) tipo = tipoDeAtaque(f, e, "golpe");
+    else if (toque(f, "fuerte")) tipo = tipoDeAtaque(f, e, "fuerte");
     if (tipo) { f.ataque = { tipo, t: 0, pegados: [] }; f.cd = 0.08; }
   }
+}
+// v0.16: qué ataque sale con cada botón (lo usan la Arena y la predicción del celular)
+// v0.10: arriba + golpe = golpe arriba; abajo + golpe = pisotón (en el aire) o barrida (en el piso)
+function tipoDeAtaque(f, e, boton) {
+  if (boton === "golpe") return e.arriba ? "arriba" : e.abajo ? (f.suelo ? "barrida" : "abajo") : f.suelo ? "golpe" : "aereo";
+  return !f.suelo ? "aereo" : Math.abs(f.vx) > CFG.caminar * 0.8 ? "embestida" : "fuerte";
 }
 // v0.3: entrada de un humano (teclado/control local ahora; desde la red en D2)
 function ponerEntrada(f, nueva) {
@@ -1516,6 +1522,7 @@ function ciclo(ahora) {
     const dt = Math.min(0.1, (ahora - ultimo) / 1000);
     ultimo = ahora;
     mandarBotones();
+    if (PREDICCION.activa) registrarBotones(leerBotones(), dt);   // v0.16
     actualizarEspejo(dt);
     actualizarCamara(dt);   // v0.13
     dibujar();
@@ -1574,10 +1581,16 @@ function conectarSala() {
     let d;
     try { d = JSON.parse(ev.data); } catch (e) { return; }
     if (!d || typeof d !== "object") return;
-    if (MODO_JUGADOR) recibirComoJugador(d); else recibirComoArena(d);
+    if (MODO_JUGADOR && LAG_PRUEBA) setTimeout(() => recibirComoJugador(d), LAG_PRUEBA / 2);   // v0.16: lag simulado (?lag)
+    else if (MODO_JUGADOR) recibirComoJugador(d); else recibirComoArena(d);
   };
 }
-function enviarSala(obj) { if (sala.abierta && sala.ws.readyState === 1) sala.ws.send(JSON.stringify(obj)); }
+function enviarSala(obj) {
+  if (!(sala.abierta && sala.ws.readyState === 1)) return;
+  const texto = JSON.stringify(obj), ws = sala.ws;
+  if (LAG_PRUEBA) setTimeout(() => { if (ws.readyState === 1) ws.send(texto); }, LAG_PRUEBA / 2);   // v0.16: lag simulado (?lag)
+  else ws.send(texto);
+}
 
 // --- Lado Arena ---
 function luchadorDe(nombre) {
@@ -1599,6 +1612,7 @@ function recibirComoArena(d) {
     if (!f) return;
     const b = {};
     for (const k of BOTONES) b[k] = !!(d.b && d.b[k]);
+    if (Number.isFinite(d.q)) f.ultimaSec = d.q;   // v0.16: número del último mensaje de botones (vuelve en la foto para medir el lag)
     f.control = "humano";   // con 5 s sin tocar nada vuelve a pelear solo (igual que v0.3)
     ponerEntrada(f, b);
   }
@@ -1655,6 +1669,7 @@ function foto() {
         au: r(Math.max(-1, f.aturdido), 100), iv: r(Math.max(-1, f.invulnerable), 100), de: r(Math.max(-1, f.destello), 100),
         h: f.control === "humano" && ahora - f.ultimaEntrada < AFK_MS ? 1 : 0,
         es: f.defiende ? Math.max(0.01, r(f.escudo, 100)) : 0,   // v0.11: escudo arriba (y cuánto le queda)
+        q: f.ultimaSec || 0, sa: f.saltos, iu: f.impulsoUsado ? 1 : 0,   // v0.16: para la predicción del celular
       })),
       P: proyectiles.map((p) => ({
         id: p.id || (p.id = ++idProyectil), tp: p.tipo, x: Math.round(p.x), y: Math.round(p.y),
@@ -1665,6 +1680,90 @@ function foto() {
 }
 
 // --- Lado jugador ---
+// v0.16: PREDICCIÓN. Tu luchador no espera a la Arena: el celular calcula al instante tu caminar, saltos, bajar de plataforma
+//   y el inicio de tus golpes. Cuando llega una foto, parte de ahí y repite los botones que la Arena todavía no ve (los del último "lag").
+//   Los golpes que recibes, el daño y los K.O. siguen viniendo solo de la Arena.
+//   rttInicial: lag supuesto (ms) hasta medirlo · rttMin/rttMax: límites · historialMs: botones que se guardan · suave: qué tan rápido se corrige lo dibujado
+const PREDICCION = { activa: MODO_JUGADOR && !URLP.has("sinprediccion"), rttInicial: 150, rttMin: 20, rttMax: 700, historialMs: 1500, suave: 22 };
+const LAG_PRUEBA = MODO_JUGADOR ? Math.max(0, Number(URLP.get("lag")) || 0) : 0;   // ?lag=300: simula 300 ms de ida y vuelta
+const pred = { rtt: PREDICCION.rttInicial, sec: 0, enviados: new Map(), ack: 0, historial: [] };
+function registrarBotones(e, dt) {   // un renglón por cuadro: qué botones había y cuánto duró
+  const ahora = performance.now();
+  pred.historial.push({ t: ahora, dt, e, q: pred.sec });   // q = último mensaje de botones enviado hasta este cuadro
+  while (pred.historial.length && pred.historial[0].t < ahora - PREDICCION.historialMs) pred.historial.shift();
+}
+function medirLag(q) {   // la foto dice el último mensaje de botones que la Arena aplicó: el tiempo desde que salió = lag
+  if (!q || q === pred.ack) return;
+  pred.ack = q;
+  const salio = pred.enviados.get(q);
+  if (salio === undefined) return;
+  const muestra = limitar(performance.now() - salio, PREDICCION.rttMin, PREDICCION.rttMax);
+  pred.rtt = pred.rtt * 0.8 + muestra * 0.2;
+  for (const k of pred.enviados.keys()) if (k <= q) pred.enviados.delete(k);
+}
+function plataformaBajo(m) {
+  if (!m.suelo) return null;
+  return PLATAFORMAS.find((p) => Math.abs(m.y - p.y) < 3 && sobrePlataforma(m, p)) || null;
+}
+// Un paso de tu luchador con tus botones: igual que la Arena (actuarHumano + ataque + moverLuchador), pero sin pegarle a nadie
+function pasoPredicho(m, e, antes, dt, ahora) {
+  const apreto = (b) => !!e[b] && !antes[b];
+  const dir = (e.der ? 1 : 0) - (e.izq ? 1 : 0);
+  if (m.ataque) {
+    const d = ATAQUES[m.ataque.tipo];
+    m.ataque.t += dt;
+    if (d.avance && m.ataque.t > d.inicio && m.ataque.t < d.inicio + d.activo) m.vx = m.mira * d.avance;
+    if (m.ataque.t >= d.inicio + d.activo + d.final) m.ataque = null;
+  } else if (!(e.escudo && m.suelo)) {
+    const acel = m.suelo ? 5200 : 2600;
+    if (dir) { m.vx = limitar(m.vx + dir * acel * dt, -CFG.caminar, CFG.caminar); m.mira = dir; }
+    if (apreto("arriba")) {
+      if (m.suelo) { m.vy = -CFG.salto; m.suelo = false; }
+      else if (m.saltos > 0) { m.saltos--; m.vy = -CFG.dobleSalto; }
+      else if (!m.impulsoUsado) { m.impulsoUsado = true; m.vy = -CFG.impulso; m.vx = (dir || signo(CX - m.x)) * 420; }
+    }
+    if (apreto("abajo") && m.suelo && m.plat && !m.plat.solida) { m.bajarHasta = ahora + 260; m.suelo = false; m.y += 2; }
+    const boton = apreto("golpe") ? "golpe" : apreto("fuerte") ? "fuerte" : null;
+    if (boton) m.ataque = { tipo: tipoDeAtaque(m, e, boton), t: 0 };
+  }
+  moverLuchador(m, dt, ahora);
+}
+function avanzarPredicho(m, e, antes, dt, ahora) {   // en pasos chicos, como la Arena (PASO = 1/120 s)
+  const n = Math.max(1, Math.ceil(dt / PASO));
+  for (let i = 0; i < n; i++) pasoPredicho(m, e, i === 0 ? antes : e, dt / n, ahora - (n - 1 - i) * (dt / n) * 1000);
+}
+function sePuedePredecir(x) {
+  return PREDICCION.activa && pelea && pelea.fase === "pelea" && !pausaEspejo && x.e === "vivo" && !(x.au > 0) && !x.es;
+}
+// Llegó una foto: parte de lo que dice la Arena y repite los botones del último "lag" (los que la Arena todavía no aplica)
+function reconciliar(f, x) {
+  const m = {
+    x: x.x, y: x.y, vx: x.vx, vy: x.vy, mira: x.m, suelo: !!x.s, aturdido: 0, alto: f.alto, ancho: f.ancho,
+    saltos: Number.isFinite(x.sa) ? x.sa : (x.s ? 1 : (f.pred ? f.pred.saltos : 0)),
+    impulsoUsado: Number.isFinite(x.iu) ? !!x.iu : (f.pred ? f.pred.impulsoUsado : false),
+    ataque: x.at ? { tipo: x.at[0], t: x.at[1] } : null, bajarHasta: f.pred ? f.pred.bajarHasta : 0, plat: null,
+  };
+  m.plat = plataformaBajo(m);
+  // Los saltos y golpes de mensajes que la Arena ya recibió (q <= x.q) ya están en la foto: no se repiten (si no, saldría un doble salto falso)
+  const desde = performance.now() - pred.rtt, hist = pred.historial;
+  const ack = Number.isFinite(x.q) && x.q > 0 ? x.q : null;   // sin x.q (Arena vieja) se usa solo el tiempo
+  for (let i = 0; i < hist.length; i++) {
+    const h = hist[i], nuevo = ack === null ? h.t > desde : h.q > ack;
+    if (!nuevo && h.t <= desde) continue;
+    avanzarPredicho(m, h.e, nuevo ? (i > 0 ? hist[i - 1].e : {}) : h.e, h.dt, h.t);
+  }
+  f.pred = m;
+}
+// Cada cuadro: tu luchador predicho avanza con tus botones de ahorita, y lo dibujado se acerca a él
+function seguirPredicho(f, dt) {
+  const m = f.pred, hist = pred.historial, ahora = performance.now();
+  const e = hist.length ? hist[hist.length - 1].e : {}, antes = hist.length > 1 ? hist[hist.length - 2].e : {};
+  avanzarPredicho(m, e, antes, dt, ahora);
+  const k = Math.min(1, dt * PREDICCION.suave);
+  f.x += (m.x - f.x) * k; f.y += (m.y - f.y) * k;
+  f.vx = m.vx; f.vy = m.vy; f.suelo = m.suelo; f.mira = m.mira;
+  f.ataque = m.ataque ? { tipo: m.ataque.tipo, t: m.ataque.t, pegados: [] } : null;
+}
 function recibirComoJugador(d) {
   if (d.t === "hola") { sala.arena = !!d.arena; if (d.nombre) NOMBRE_JUGADOR = String(d.nombre); }   // v0.14: el nombre que usa la sala
   else if (d.t === "arena") { sala.arena = !!d.lista; if (!d.lista) { pelea = null; proyectiles = []; } }
@@ -1728,6 +1827,8 @@ function aplicarFoto(d) {
       f.defiende = !!x.es; if (x.es) f.escudo = x.es;   // v0.11
       if (!x.at) f.ataque = null;
       else if (!f.ataque || f.ataque.tipo !== x.at[0] || Math.abs(f.ataque.t - x.at[1]) > 0.1) f.ataque = { tipo: x.at[0], t: x.at[1], pegados: [] };
+      if (f.esMio) { medirLag(x.q); if (sePuedePredecir(x)) reconciliar(f, x); else f.pred = null; }   // v0.16
+      else f.pred = null;
     });
     const antes = new Map(proyectiles.map((p) => [p.id, p]));
     proyectiles = (fp.P || []).map((q) => {
@@ -1760,7 +1861,7 @@ function actualizarEspejo(dt) {
   for (const f of pelea.luchadores) {
     f.animT += dt; f.aturdido -= dt; f.invulnerable -= dt; f.destello -= dt;
     if (f.ataque && !pausaEspejo) f.ataque.t += dt;
-    suavizar(f, ahora, dt);
+    if (f.pred) seguirPredicho(f, dt); else suavizar(f, ahora, dt);   // v0.16: tu luchador va con la predicción
     if (f.estado === "vivo" && Math.hypot(f.vx, f.vy) > 1100 && f.aturdido > 0) f.rastro.push({ x: f.x, y: f.y - f.alto / 2, t: 0 });
     for (const r2 of f.rastro) r2.t += dt;
     f.rastro = f.rastro.filter((r2) => r2.t < 0.35);
@@ -1779,7 +1880,10 @@ function mandarBotones() {
   if (clave === enviadoClave && !(clave.includes("1") && ahora - enviadoEn > 250)) return;
   const b = {};
   for (const k of BOTONES) if (e[k]) b[k] = 1;
-  enviarSala({ t: "botones", b });
+  const q = ++pred.sec;   // v0.16: cada mensaje lleva su número; la Arena lo regresa en la foto (así se mide el lag)
+  pred.enviados.set(q, ahora);
+  if (pred.enviados.size > 300) pred.enviados.delete(pred.enviados.keys().next().value);
+  enviarSala({ t: "botones", b, q });
   enviadoClave = clave; enviadoEn = ahora;
 }
 function dibujarEstadoJugador() {
