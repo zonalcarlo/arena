@@ -2,9 +2,10 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<!-- v0.14: "Entrar con Twitch" en la página pública (sin llave): el permiso queda solo en esta pestaña y se borra de la dirección; el nombre lo da la sala (tu usuario de Twitch). Nombres de hasta 25 letras. -->
 <!-- v0.13: zoom en el modo jugador: dos dedos fuera de los botones (o la rueda del ratón); la cámara sigue a tu luchador; doble toque fuera de los botones = vista completa. v0.12.1: lista para la página pública (https): sin ?sala usa la sala de Cloudflare; la llave también puede ir después de # (no viaja al servidor de la página); sin dibujos de peces locales. v0.12: los dibujos de los avatares viajan por la sala: el jugador los pide ("pide") y la Arena manda en pedazos ("dibujo") solo los de la pelea actual. Así la página pública no guarda ningún dibujo. ?dibujos=sala lo fuerza para probar en casa. v0.11: ESCUDO (mantener L / C, LB-RB-gatillos o el botón ESCUDO): bloquea todo, se gasta y se rompe (queda mareado). v0.10: golpe arriba (arriba + GOLPE), pisotón (abajo + GOLPE en el aire) y barrida (abajo + GOLPE en el piso); ▲ en el celular. v0.9: escenario "piedra": losas delgadas de piedra con pasto (plataformas/*.png); ?escenario=vectores = v0.8.2, ?escenario=viejo = el original. v0.8.2: plataformas a la mitad de alto (mismo largo). v0.8.1: la isla grande es una sola línea de pasto y piedra. v0.8: plataformas e isla de piedra con pasto (piezas en escenario/; ?escenario=viejo = las de antes). v0.7: sala en Cloudflare (?sala=wss://...&llave=...) con "ping" cada 30 s. v0.6: botones táctiles para jugar desde el celular. v0.5: Arena en casa (sala local): la Arena manda "fotos" y recibe botones; ?modo=jugador dibuja y manda botones. v0.4: el público lanza peces, besos y abrazos. v0.3: todos contra todos + control humano. v0.1 (J6.1): prototipo de la Arena del Zonalverso. Pelea automática entre avatares de Stream Avatars. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Zonalverso · Arena v0.13</title>
+<title>Zonalverso · Arena v0.14</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -34,6 +35,16 @@
   #tactil .fuerte { right: calc(3vw + 11vh); bottom: calc(7vh + 23vh); width: 17vh; height: 17vh; border-color: rgba(255, 95, 176, 0.75); }
   #tactil .escudo { right: calc(5vw + 30vh); bottom: calc(9vh + 19vh); width: 15vh; height: 15vh; border-color: rgba(255, 214, 80, 0.8); font-size: clamp(10px, 2.6vh, 18px); }   /* v0.11 */
   #tactil .pantalla { left: 1.5vw; top: 2vh; width: 11vh; height: 11vh; border-radius: 22%; font-size: clamp(12px, 3vh, 20px); }
+  /* v0.14: panel "Entrar con Twitch" (encima de los botones táctiles, debajo de "Gira el celular") */
+  #twitchPanel { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2.2vh; background: rgba(12, 8, 20, 0.82); color: #ffe2a3; text-align: center; font: 600 clamp(14px, 3.4vh, 24px) Oswald, 'Arial Narrow', sans-serif; }
+  #twitchPanel[hidden] { display: none; }
+  #twitchPanel h1 { margin: 0; font-size: clamp(22px, 7vh, 52px); color: #fff; letter-spacing: 0.04em; }
+  #entrarTwitch { font: 700 clamp(18px, 5vh, 36px) Oswald, 'Arial Narrow', sans-serif; color: #fff; background: #9146ff; border: 0;
+    border-radius: 1.4vh; padding: 1.6vh 4.5vh; cursor: pointer; box-shadow: 0 0.6vh 0 #5c16c5; touch-action: manipulation; }
+  #entrarTwitch:active { transform: translateY(0.4vh); box-shadow: 0 0.2vh 0 #5c16c5; }
+  #twitchPanel p { margin: 0; max-width: 80vw; opacity: 0.85; font-size: clamp(11px, 2.6vh, 18px); }
+  #twitchAviso { color: #ff9f7a; }
   #girar { display: none; }
   @media (orientation: portrait) {
     html.tactil #girar { display: flex; position: fixed; inset: 0; z-index: 9; align-items: center; justify-content: center; text-align: center;
@@ -56,6 +67,13 @@
   <div class="bt escudo" data-b="escudo">ESCUDO</div><!-- v0.11: mantener apretado -->
 
   <div class="bt pantalla" id="pantallaCompleta">⛶</div>
+</div>
+<!-- v0.14: solo aparece en la página pública sin llave, hasta que entres con Twitch -->
+<div id="twitchPanel" hidden>
+  <h1>ZONALVERSO · ARENA</h1>
+  <button id="entrarTwitch" type="button">Entrar con Twitch</button>
+  <p>Solo le pedimos a Twitch tu nombre de usuario. No puede escribir en el chat ni tocar tu cuenta.</p>
+  <p id="twitchAviso"></p>
 </div>
 <div id="girar">Gira el celular ↻<br>(se juega acostado)</div>
 
@@ -106,17 +124,73 @@ if (!enOBS) document.body.classList.add("navegador");
 const MODO_JUGADOR = URLP.get("modo") === "jugador";
 if (MODO_JUGADOR) document.documentElement.classList.add("jugador");
 const USAR_SALA = MODO_JUGADOR || URLP.has("sala");
+// v0.14: "Entrar con Twitch". Se usa en la página pública (https) cuando no hay llave de prueba, o con ?twitch para probar.
+//   El permiso de Twitch vive solo en esta pestaña (sessionStorage): no se guarda en archivos, y se borra de la dirección.
+const TWITCH = { clientId: "bb3dyv99x56acm70ps7utq7bruusuo", regreso: "https://zonalcarlo.github.io/arena/", revisarCadaMs: 30000 };
+// v0.7: la sala de Cloudflare pide llave (la local no); v0.12.1: también después de # (así no llega al servidor de la página)
+const LLAVE_SALA = URLP.get("llave") || new URLSearchParams(location.hash.slice(1)).get("llave") || "";
+const CON_TWITCH = MODO_JUGADOR && !LLAVE_SALA && (location.protocol === "https:" || URLP.has("twitch"));
+let permisoTwitch = "", avisoTwitch = "";
+function guardado(accion, clave, valor) {   // sessionStorage puede fallar (navegación privada): entonces solo dura esta carga
+  try {
+    if (accion === "leer") return sessionStorage.getItem(clave) || "";
+    if (accion === "poner") sessionStorage.setItem(clave, valor); else sessionStorage.removeItem(clave);
+  } catch (e) {}
+  return "";
+}
+if (CON_TWITCH) {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("access_token")) {   // Twitch nos regresó con el permiso (después de #)
+    const esperado = guardado("leer", "arenaEstadoTwitch");
+    if (esperado && h.get("state") === esperado) { permisoTwitch = h.get("access_token"); guardado("poner", "arenaPermisoTwitch", permisoTwitch); }
+    else avisoTwitch = "No se pudo comprobar el permiso. Vuelve a intentarlo.";
+  }
+  const q = new URLSearchParams(location.search);
+  if (q.get("error")) avisoTwitch = "Twitch no dio el permiso. Puedes intentarlo otra vez.";
+  if (h.get("access_token") || q.get("error")) {
+    guardado("quitar", "arenaEstadoTwitch");
+    for (const k of ["error", "error_description", "state"]) q.delete(k);
+    history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));   // el permiso ya no se ve en la dirección
+  }
+  if (!permisoTwitch) permisoTwitch = guardado("leer", "arenaPermisoTwitch");
+}
+function entrarConTwitch() {
+  const estado = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  guardado("poner", "arenaEstadoTwitch", estado);
+  const q = new URLSearchParams({ response_type: "token", client_id: TWITCH.clientId, redirect_uri: TWITCH.regreso, scope: "", state: estado });
+  location.href = "https://id.twitch.tv/oauth2/authorize?" + q;
+}
+function mostrarPanelTwitch() {
+  const panel = document.getElementById("twitchPanel");
+  panel.hidden = !(CON_TWITCH && !permisoTwitch);
+  document.getElementById("twitchAviso").textContent = avisoTwitch;
+}
+function olvidarPermisoTwitch(aviso) {
+  permisoTwitch = ""; avisoTwitch = aviso; guardado("quitar", "arenaPermisoTwitch");
+  mostrarPanelTwitch();
+}
+let revisadoTwitchEn = -1e9;
+// Si la sala no nos deja entrar, preguntamos a Twitch si el permiso sigue vivo (vencido = 401)
+function revisarPermisoTwitch() {
+  const ahora = performance.now();
+  if (!permisoTwitch || ahora - revisadoTwitchEn < TWITCH.revisarCadaMs) return;
+  revisadoTwitchEn = ahora;
+  fetch("https://id.twitch.tv/oauth2/validate", { headers: { Authorization: "OAuth " + permisoTwitch } })
+    .then((r) => { if (r.status === 401) olvidarPermisoTwitch("Tu permiso de Twitch venció. Vuelve a entrar."); })
+    .catch(() => {});
+}
 // v0.6: sin ?nombre, el jugador lo escribe una vez y el navegador lo recuerda
 function pedirNombre() {
   if (!MODO_JUGADOR) return "Jugador";
+  if (CON_TWITCH) return "";   // v0.14: el nombre lo dice la sala (tu usuario de Twitch)
   let n = URLP.get("nombre") || "";
   try { if (!n) n = localStorage.getItem("arenaNombre") || ""; } catch (e) {}
   if (!n) n = prompt("¿Cómo te llamas? (tu nombre de Twitch)") || "";
-  n = n.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24) || "Jugador";
+  n = n.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 25) || "Jugador";   // v0.14: 25 (largo máximo en Twitch)
   try { localStorage.setItem("arenaNombre", n); } catch (e) {}
   return n;
 }
-const NOMBRE_JUGADOR = pedirNombre();
+let NOMBRE_JUGADOR = pedirNombre();   // v0.14: let (la sala puede corregirlo en "hola")
 // v0.6: botones táctiles en el modo jugador si la pantalla es táctil (o con ?tactil para probar en la PC)
 const TACTIL = MODO_JUGADOR && (URLP.has("tactil") || (window.matchMedia && matchMedia("(pointer: coarse)").matches));
 if (TACTIL) document.documentElement.classList.add("tactil");
@@ -230,7 +304,7 @@ function crearLuchador(datos, indice) {
   const clave = String(datos.avatar || "").toLowerCase();
   const av = DIBUJOS_POR_SALA ? (dibujosListos[clave] || null) : ((window.ZONAL_AVATARES || {})[clave] || null);   // v0.12
   const f = {
-    nombre: String(datos.nombre || "Luchador " + (indice + 1)).slice(0, 24),
+    nombre: String(datos.nombre || "Luchador " + (indice + 1)).slice(0, 25),   // v0.14: 25 (como Twitch)
     avatar: clave, av, indice, color: COLORES[indice % COLORES.length],
     x: posicionInicial(indice), y: PISO.y, vx: 0, vy: 0,   // v0.3: repartidos en la isla
     mira: posicionInicial(indice) < CX ? 1 : -1, suelo: true, plat: PISO,
@@ -1333,6 +1407,7 @@ function repasarDedos() {
 if (TACTIL) {
   const tocar = (ev) => {
     if (ev.target && ev.target.id === "pantallaCompleta") return;
+    if (ev.target && ev.target.closest && ev.target.closest("#twitchPanel")) return;   // v0.14: deja funcionar el botón de Twitch
     const antes = dedos.get(ev.pointerId), ahora = botonEn(ev.clientX, ev.clientY);
     if (ev.type === "pointermove" && !dedos.has(ev.pointerId)) return;
     dedos.set(ev.pointerId, ahora);
@@ -1427,16 +1502,21 @@ function direccionSala() {
   return "ws://" + (DESDE_SALA ? location.host : "127.0.0.1:8790") + "/sala";
 }
 function conectarSala() {
-  const rol = MODO_JUGADOR ? "jugador&nombre=" + encodeURIComponent(NOMBRE_JUGADOR) : "arena";
-  let ws;
-  // v0.7: la sala de Cloudflare pide llave (la local no); v0.12.1: también después de # (así no llega al servidor de la página)
-  const llave = URLP.get("llave") || new URLSearchParams(location.hash.slice(1)).get("llave");
-  try { ws = new WebSocket(direccionSala() + "?rol=" + rol + (llave ? "&llave=" + encodeURIComponent(llave) : "")); } catch (e) { setTimeout(conectarSala, 3000); return; }
+  if (CON_TWITCH && !permisoTwitch) { setTimeout(conectarSala, 1000); return; }   // v0.14: espera a que entres con Twitch
+  // v0.14: con Twitch no se manda nombre (lo pone la sala) y el permiso va como protocolo, no en la dirección
+  const rol = !MODO_JUGADOR ? "arena" : CON_TWITCH ? "jugador" : "jugador&nombre=" + encodeURIComponent(NOMBRE_JUGADOR);
+  let ws, abrio = false;
+  const llave = LLAVE_SALA;   // v0.14: se lee una vez arriba (LLAVE_SALA)
+  try {
+    const dir = direccionSala() + "?rol=" + rol + (llave ? "&llave=" + encodeURIComponent(llave) : "");
+    ws = CON_TWITCH ? new WebSocket(dir, ["zonal", "tw." + permisoTwitch]) : new WebSocket(dir);
+  } catch (e) { setTimeout(conectarSala, 3000); return; }
   sala.ws = ws;
-  ws.onopen = () => { sala.abierta = true; console.log("[arena] sala conectada como", MODO_JUGADOR ? NOMBRE_JUGADOR : "Arena"); };
+  ws.onopen = () => { abrio = true; sala.abierta = true; console.log("[arena] sala conectada como", MODO_JUGADOR ? NOMBRE_JUGADOR || "(Twitch)" : "Arena"); };
   ws.onclose = () => {
     sala.abierta = false; sala.arena = false; sala.jugadores.clear();
     if (MODO_JUGADOR) { pelea = null; proyectiles = []; }
+    if (CON_TWITCH && !abrio) revisarPermisoTwitch();   // v0.14: ¿la sala no nos dejó entrar? quizá venció el permiso
     setTimeout(conectarSala, 3000);   // la sala puede abrirse después: reintenta solo
   };
   ws.onerror = () => {};
@@ -1536,7 +1616,7 @@ function foto() {
 
 // --- Lado jugador ---
 function recibirComoJugador(d) {
-  if (d.t === "hola") sala.arena = !!d.arena;
+  if (d.t === "hola") { sala.arena = !!d.arena; if (d.nombre) NOMBRE_JUGADOR = String(d.nombre); }   // v0.14: el nombre que usa la sala
   else if (d.t === "arena") { sala.arena = !!d.lista; if (!d.lista) { pelea = null; proyectiles = []; } }
   else if (d.t === "foto") { sala.arena = true; aplicarFoto(d); pedirDibujos(); }
   else if (d.t === "dibujo") recibirDibujo(d);   // v0.12
@@ -1653,8 +1733,9 @@ function mandarBotones() {
   enviadoClave = clave; enviadoEn = ahora;
 }
 function dibujarEstadoJugador() {
-  let txt = "🎮 " + NOMBRE_JUGADOR + " · ";
-  if (!sala.abierta) txt += "buscando la sala…";
+  let txt = "🎮 " + (NOMBRE_JUGADOR || "Twitch") + " · ";   // v0.14: con Twitch, el nombre llega al entrar
+  if (CON_TWITCH && !permisoTwitch) txt += "toca «Entrar con Twitch»";
+  else if (!sala.abierta) txt += CON_TWITCH && !NOMBRE_JUGADOR ? "entrando con Twitch…" : "buscando la sala…";
   else if (!sala.arena) txt += "esperando a la Arena…";
   else if (!pelea) txt += "esperando la próxima pelea…";
   else txt += pelea.luchadores.some((f) => f.esMio) ? "¡estás en la pelea!" : "mirando (no estás en esta pelea)";
@@ -1663,6 +1744,10 @@ function dibujarEstadoJugador() {
   ctx.lineWidth = 5; ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.strokeText(txt, 1896, 44);
   ctx.fillStyle = sala.abierta && sala.arena ? "#39ff6a" : "#ffe2a3"; ctx.fillText(txt, 1896, 44);
   ctx.restore();
+}
+if (CON_TWITCH) {   // v0.14
+  document.getElementById("entrarTwitch").addEventListener("click", entrarConTwitch);
+  mostrarPanelTwitch();
 }
 if (USAR_SALA) {
   conectarSala();
