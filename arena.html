@@ -2,10 +2,11 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<!-- v0.15: el stream de Zonal atrás en el modo jugador (página https, o ?stream para probar): botón 📺 cambia entre fondo oscurecido, ventanita y apagado; se recuerda la elección. -->
 <!-- v0.14: "Entrar con Twitch" en la página pública (sin llave): el permiso queda solo en esta pestaña y se borra de la dirección; el nombre lo da la sala (tu usuario de Twitch). Nombres de hasta 25 letras. -->
 <!-- v0.13: zoom en el modo jugador: dos dedos fuera de los botones (o la rueda del ratón); la cámara sigue a tu luchador; doble toque fuera de los botones = vista completa. v0.12.1: lista para la página pública (https): sin ?sala usa la sala de Cloudflare; la llave también puede ir después de # (no viaja al servidor de la página); sin dibujos de peces locales. v0.12: los dibujos de los avatares viajan por la sala: el jugador los pide ("pide") y la Arena manda en pedazos ("dibujo") solo los de la pelea actual. Así la página pública no guarda ningún dibujo. ?dibujos=sala lo fuerza para probar en casa. v0.11: ESCUDO (mantener L / C, LB-RB-gatillos o el botón ESCUDO): bloquea todo, se gasta y se rompe (queda mareado). v0.10: golpe arriba (arriba + GOLPE), pisotón (abajo + GOLPE en el aire) y barrida (abajo + GOLPE en el piso); ▲ en el celular. v0.9: escenario "piedra": losas delgadas de piedra con pasto (plataformas/*.png); ?escenario=vectores = v0.8.2, ?escenario=viejo = el original. v0.8.2: plataformas a la mitad de alto (mismo largo). v0.8.1: la isla grande es una sola línea de pasto y piedra. v0.8: plataformas e isla de piedra con pasto (piezas en escenario/; ?escenario=viejo = las de antes). v0.7: sala en Cloudflare (?sala=wss://...&llave=...) con "ping" cada 30 s. v0.6: botones táctiles para jugar desde el celular. v0.5: Arena en casa (sala local): la Arena manda "fotos" y recibe botones; ?modo=jugador dibuja y manda botones. v0.4: el público lanza peces, besos y abrazos. v0.3: todos contra todos + control humano. v0.1 (J6.1): prototipo de la Arena del Zonalverso. Pelea automática entre avatares de Stream Avatars. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Zonalverso · Arena v0.14</title>
+<title>Zonalverso · Arena v0.15</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -17,7 +18,21 @@
   /* v0.5: modo jugador — la pelea se ajusta a la ventana (PC o celular) */
   html.jugador, html.jugador body { width: 100%; height: 100%; }
   html.jugador body { display: flex; align-items: center; justify-content: center; }
-  html.jugador canvas { width: min(100vw, 177.78vh); height: min(56.25vw, 100vh); }
+  html.jugador canvas { width: min(100vw, 177.78vh); height: min(56.25vw, 100vh); position: relative; z-index: 1; }   /* v0.15: encima del stream */
+  /* v0.15: el stream atrás. fondo = del tamaño de la pelea, oscurecido y sin tocarse · ventanita = chico arriba a la izquierda · apagado = no se ve */
+  #stream { position: fixed; border: 0; z-index: 0; background: #000; }
+  #stream[hidden] { display: none; }
+  #stream.fondo, #streamSombra { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, 177.78vh); height: min(56.25vw, 100vh); pointer-events: none; }
+  /* el oscurecido es una capa encima del video (el filtro de brillo no siempre funciona sobre el reproductor de Twitch) */
+  #streamSombra { position: fixed; z-index: 0; background: #06030a; opacity: var(--stream-sombra, 0.65); }
+  #streamSombra[hidden] { display: none; }
+  #stream.ventanita { left: calc(1.5vw + 13vh); top: 2vh; width: 46vh; height: 26vh; z-index: 6; border-radius: 1vh; box-shadow: 0 0 0 2px rgba(255, 226, 163, 0.55); }
+  #streamBoton { position: fixed; left: 1.5vw; top: calc(4vh + 11vh); width: 11vh; height: 11vh; z-index: 6; border-radius: 22%; box-sizing: border-box;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; user-select: none; -webkit-user-select: none;
+    background: rgba(20, 10, 30, 0.38); border: 3px solid rgba(255, 226, 163, 0.55); color: #fff; text-shadow: 0 1px 3px #000;
+    font: 600 clamp(12px, 3.4vh, 22px) Oswald, 'Arial Narrow', sans-serif; touch-action: manipulation; }
+  #streamBoton[hidden] { display: none; }
+  #streamBoton small { font-size: clamp(7px, 1.7vh, 12px); letter-spacing: 0.03em; }
   /* v0.6: botones táctiles (solo modo jugador en pantalla táctil, o con ?tactil) */
   #tactil { display: none; }
   html.tactil, html.tactil body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
@@ -68,6 +83,10 @@
 
   <div class="bt pantalla" id="pantallaCompleta">⛶</div>
 </div>
+<!-- v0.15: el stream de Zonal atrás (solo modo jugador en https o con ?stream) y su botón de modos -->
+<iframe id="stream" hidden allow="autoplay; fullscreen" title="Stream de Zonal"></iframe>
+<div id="streamSombra" hidden></div>
+<div id="streamBoton" hidden title="Stream: fondo / ventanita / apagado">📺<small id="streamModo">FONDO</small></div>
 <!-- v0.14: solo aparece en la página pública sin llave, hasta que entres con Twitch -->
 <div id="twitchPanel" hidden>
   <h1>ZONALVERSO · ARENA</h1>
@@ -1408,6 +1427,7 @@ if (TACTIL) {
   const tocar = (ev) => {
     if (ev.target && ev.target.id === "pantallaCompleta") return;
     if (ev.target && ev.target.closest && ev.target.closest("#twitchPanel")) return;   // v0.14: deja funcionar el botón de Twitch
+    if (ev.target && ev.target.closest && ev.target.closest("#streamBoton")) return;   // v0.15: y el botón del stream
     const antes = dedos.get(ev.pointerId), ahora = botonEn(ev.clientX, ev.clientY);
     if (ev.type === "pointermove" && !dedos.has(ev.pointerId)) return;
     dedos.set(ev.pointerId, ahora);
@@ -1433,6 +1453,36 @@ if (TACTIL) {
       if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
     } catch (e) { console.log("[arena] pantalla completa no disponible", e); }
   });
+}
+// v0.15: el stream de Zonal atrás. Twitch solo deja ponerlo en páginas https (o localhost), por eso en la sala local se prueba con ?stream.
+//   El video llega 2–6 s tarde y también trae la capa de la pelea ("arena fantasma"): por eso va oscurecido, o en ventanita, o apagado.
+// brillo: qué tanto se ve el video en modo fondo (0 = negro, 1 = normal)
+const STREAM = { canal: "zonalman", brillo: 0.35,modos: ["fondo", "ventanita", "apagado"], nombres: { fondo: "FONDO", ventanita: "CHICO", apagado: "NO" } };
+const CON_STREAM = MODO_JUGADOR && !enOBS && (location.protocol === "https:" || URLP.has("stream"));
+let modoStream = "fondo";
+function ponerModoStream(modo) {
+  const el = document.getElementById("stream");
+  modoStream = STREAM.modos.includes(modo) ? modo : "fondo";
+  try { localStorage.setItem("arenaStream", modoStream); } catch (e) {}
+  const ver = modoStream !== "apagado";
+  if (ver && !el.getAttribute("src")) {   // el video se carga solo cuando se va a ver (apagado = no gasta datos)
+    el.src = "https://player.twitch.tv/?" + new URLSearchParams({ channel: STREAM.canal, parent: location.hostname, muted: "true", autoplay: "true" });
+  }
+  if (!ver) el.removeAttribute("src");
+  el.hidden = !ver;
+  el.className = ver ? modoStream : "";
+  const sombra = document.getElementById("streamSombra");
+  sombra.hidden = modoStream !== "fondo";
+  sombra.style.setProperty("--stream-sombra", 1 - STREAM.brillo);   // brillo 0.35 = sombra 0.65
+  document.getElementById("streamModo").textContent = STREAM.nombres[modoStream];
+}
+if (CON_STREAM) {
+  let guardadoModo = "";
+  try { guardadoModo = localStorage.getItem("arenaStream") || ""; } catch (e) {}
+  ponerModoStream(guardadoModo || "fondo");
+  const boton = document.getElementById("streamBoton");
+  boton.hidden = false;
+  boton.addEventListener("click", () => ponerModoStream(STREAM.modos[(STREAM.modos.indexOf(modoStream) + 1) % STREAM.modos.length]));
 }
 // v0.5: lee teclado + control (lo usan el luchador local y el modo jugador)
 function leerBotones() {
