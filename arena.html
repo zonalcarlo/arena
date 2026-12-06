@@ -2,12 +2,13 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<!-- v0.17 (D5.1): Liga con inscripciones que manda Streamer.bot (zonal.arena.inscripcion: cuenta regresiva, inscritos y costo), interruptor (zonal.arena.estado: abierta o cerrada) y !salir (zonal.arena.salir). También viajan en la foto para el celular. ?ligaprueba simula una inscripción para probar. -->
 <!-- v0.16: menos lag en el celular: tu luchador camina, salta, baja y empieza sus golpes al instante (predicción) y se corrige suave con las fotos; la Arena avisa qué botones ya recibió (q) para medir el lag. ?lag=300 simula lag para probar; ?sinprediccion la apaga. -->
 <!-- v0.15: el stream de Zonal atrás en el modo jugador (página https, o ?stream para probar): botón 📺 cambia entre fondo oscurecido, ventanita y apagado; se recuerda la elección. -->
 <!-- v0.14: "Entrar con Twitch" en la página pública (sin llave): el permiso queda solo en esta pestaña y se borra de la dirección; el nombre lo da la sala (tu usuario de Twitch). Nombres de hasta 25 letras. -->
 <!-- v0.13: zoom en el modo jugador: dos dedos fuera de los botones (o la rueda del ratón); la cámara sigue a tu luchador; doble toque fuera de los botones = vista completa. v0.12.1: lista para la página pública (https): sin ?sala usa la sala de Cloudflare; la llave también puede ir después de # (no viaja al servidor de la página); sin dibujos de peces locales. v0.12: los dibujos de los avatares viajan por la sala: el jugador los pide ("pide") y la Arena manda en pedazos ("dibujo") solo los de la pelea actual. Así la página pública no guarda ningún dibujo. ?dibujos=sala lo fuerza para probar en casa. v0.11: ESCUDO (mantener L / C, LB-RB-gatillos o el botón ESCUDO): bloquea todo, se gasta y se rompe (queda mareado). v0.10: golpe arriba (arriba + GOLPE), pisotón (abajo + GOLPE en el aire) y barrida (abajo + GOLPE en el piso); ▲ en el celular. v0.9: escenario "piedra": losas delgadas de piedra con pasto (plataformas/*.png); ?escenario=vectores = v0.8.2, ?escenario=viejo = el original. v0.8.2: plataformas a la mitad de alto (mismo largo). v0.8.1: la isla grande es una sola línea de pasto y piedra. v0.8: plataformas e isla de piedra con pasto (piezas en escenario/; ?escenario=viejo = las de antes). v0.7: sala en Cloudflare (?sala=wss://...&llave=...) con "ping" cada 30 s. v0.6: botones táctiles para jugar desde el celular. v0.5: Arena en casa (sala local): la Arena manda "fotos" y recibe botones; ?modo=jugador dibuja y manda botones. v0.4: el público lanza peces, besos y abrazos. v0.3: todos contra todos + control humano. v0.1 (J6.1): prototipo de la Arena del Zonalverso. Pelea automática entre avatares de Stream Avatars. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Zonalverso · Arena v0.16</title>
+<title>Zonalverso · Arena v0.17</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -1526,6 +1527,7 @@ function ciclo(ahora) {
     actualizarEspejo(dt);
     actualizarCamara(dt);   // v0.13
     dibujar();
+    dibujarLiga();   // v0.17
     dibujarEstadoJugador();
     requestAnimationFrame(ciclo);
     return;
@@ -1535,7 +1537,100 @@ function ciclo(ahora) {
   ultimo = ahora;
   while (acumulado >= PASO) { actualizar(PASO); acumulado -= PASO; }
   dibujar();
+  dibujarLiga();   // v0.17
   requestAnimationFrame(ciclo);
+}
+
+// ---------- v0.17 (D5.1): Liga — inscripciones, interruptor y !salir ----------
+// Streamer.bot decide quién entra y cobra los ZP; la Arena solo muestra la inscripción y saca a quien pida !salir.
+//   zonal.arena.inscripcion {quedan: segundos, inscritos: ["login", ...], costo: 500}   (quedan 0 = se cancela)
+//   zonal.arena.estado      {abierta: true/false}
+//   zonal.arena.salir       {nombre: "login"}
+// empezando: segundos que se ve "¡Empieza la pelea!" después de la cuenta, mientras Streamer.bot manda la pelea
+const LIGA = { costoBase: 500, aumento: 50, empezando: 4, maxNombres: 16 };
+const liga = { abierta: true, fin: 0, inscritos: [], costo: LIGA.costoBase };
+function ponerInscripcion(d) {
+  const quedan = Math.max(0, Number(d && d.quedan) || 0);
+  liga.fin = quedan > 0 ? performance.now() + quedan * 1000 : 0;
+  liga.inscritos = (Array.isArray(d && d.inscritos) ? d.inscritos : [])
+    .map((x) => String((x && x.nombre) || x || "").slice(0, 25)).filter(Boolean).slice(0, LIGA.maxNombres);
+  if (Number(d && d.costo) > 0) liga.costo = Number(d.costo);
+}
+function ponerEstadoLiga(d) {
+  liga.abierta = !(d && d.abierta === false);
+  if (!liga.abierta) liga.fin = 0;
+}
+function sacarLuchador(d) {   // !salir: pierde sus vidas en ese momento (sin K.O. para nadie)
+  const f = luchadorDe(d && d.nombre);
+  if (!f || f.estado === "fuera" || !pelea || pelea.fase === "final") return;
+  const ex = limitar(f.x, 40 / ZOOM, MW - 40 / ZOOM), ey = limitar(f.y - f.alto / 2, 40 / ZOOM, MH - 40 / ZOOM);
+  for (let i = 0; i < 30; i++) chispa(ex, ey, f.color.base, azar(200, 700));
+  texto(limitar(ex, 260 / ZOOM, MW - 260 / ZOOM), limitar(ey, 160 / ZOOM, MH - 220 / ZOOM), "SE SALIÓ", f.color.base, 60);
+  f.vidas = 0; f.estado = "ko"; f.reaparece = 0; f.ultimoGolpe = null;   // reaparecer() lo pasa a "fuera"
+}
+function fotoLiga() {   // lo que viaja en la foto para el celular
+  return { ab: liga.abierta ? 1 : 0, q: liga.fin ? Math.max(0, Math.round((liga.fin - performance.now()) / 100) / 10) : 0, i: liga.inscritos, c: liga.costo };
+}
+function aplicarLiga(lg) {
+  if (!lg) return;
+  liga.abierta = !!lg.ab;
+  liga.fin = lg.q > 0 ? performance.now() + lg.q * 1000 : (liga.fin > performance.now() + 1500 ? 0 : liga.fin);   // 0 de golpe = se canceló
+  liga.inscritos = Array.isArray(lg.i) ? lg.i.map((x) => String(x).slice(0, 25)).slice(0, LIGA.maxNombres) : [];
+  if (lg.c > 0) liga.costo = lg.c;
+}
+function dibujarLiga() {
+  const ahora = performance.now();
+  if (!liga.abierta) {   // cerrada: en el stream no se ve nada; en el celular, un aviso
+    if (MODO_JUGADOR && !pelea) {
+      letrero("LA ARENA ESTÁ CERRADA", 440, 72, "#ff7a5a", 1);
+      letrero("Zonal la abre desde el stream. ¡Espéralo!", 530, 34, "#ffe2a3", 0.9);
+    }
+    return;
+  }
+  const quedan = (liga.fin - ahora) / 1000;
+  if (!liga.fin || quedan < -LIGA.empezando) return;
+  const n = liga.inscritos.length;
+  if (pelea) {   // ya hay pelea: un aviso chico abajo del reloj
+    if (quedan <= 0) return;
+    const s = Math.ceil(quedan);
+    letrero(`PRÓXIMA PELEA · ${n} inscrito${n === 1 ? "" : "s"} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} · !arena`, 122, 28, "#39ff6a", 0.95);
+    return;
+  }
+  // sin pelea: pantalla de inscripción
+  const filas = Math.max(1, Math.ceil(n / 4)), altoCaja = 610 + (filas - 1) * 60 + 70 - 150;   // la caja crece con los inscritos
+  ctx.save();
+  ctx.fillStyle = "rgba(10, 6, 18, 0.62)";
+  ctx.fillRect(360, 150, 1200, altoCaja);
+  ctx.strokeStyle = "rgba(255, 176, 0, 0.75)"; ctx.lineWidth = 4; ctx.strokeRect(360, 150, 1200, altoCaja);
+  ctx.restore();
+  if (quedan > 0) {
+    letrero("¡INSCRIPCIONES ABIERTAS!", 230, 64, "#ffb000", 1);
+    letrero("Escribe !arena en el chat", 310, 40, "#ffffff", 1);
+    const s = Math.ceil(quedan), frac = quedan - Math.floor(quedan);
+    letrero(String(s), 430, 120, s <= 10 ? "#ff5a4a" : "#ffe2a3", 1, s <= 10 ? 1 + frac * 0.15 : 1);
+    letrero(`Entrada: ${liga.costo} ZP · 3 vidas · +${LIGA.aumento} ZP cada vez que vuelves a entrar`, 530, 28, "#39ff6a", 0.95);
+  } else {
+    letrero(n >= 2 ? "¡EMPIEZA LA PELEA!" : "NO HUBO RIVAL", 330, 72, n >= 2 ? "#ff7a00" : "#ffe2a3", 1);
+    if (n < 2) letrero("Se devuelven los ZP", 420, 36, "#ffffff", 0.9);
+  }
+  // inscritos: hasta 16, en 4 columnas
+  const col = 4, anchoC = 270, x0 = 960 - (col * anchoC) / 2 + anchoC / 2;
+  ctx.save();
+  ctx.font = "600 30px Oswald, 'Arial Narrow', sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineWidth = 5; ctx.strokeStyle = "#000";
+  if (!n) { ctx.fillStyle = "rgba(255,226,163,0.7)"; ctx.strokeText("Todavía nadie… ¡sé el primero!", 960, 610); ctx.fillText("Todavía nadie… ¡sé el primero!", 960, 610); }
+  liga.inscritos.forEach((nom, i) => {
+    const x = x0 + (i % col) * anchoC, y = 610 + Math.floor(i / col) * 60;
+    ctx.fillStyle = COLORES[i % COLORES.length].base;
+    const ancho = ctx.measureText(nom).width, k = Math.min(1, (anchoC - 20) / ancho);   // nombres largos se achican para no encimarse
+    ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+    ctx.strokeText(nom, 0, 0); ctx.fillText(nom, 0, 0);
+    ctx.restore();
+  });
+  ctx.restore();
+}
+if (URLP.has("ligaprueba") && !MODO_JUGADOR) {   // v0.17: para probar sin Streamer.bot: 20 s de inscripción con 3 nombres
+  ponerInscripcion({ quedan: 20, inscritos: ["zonalman", "pogranichnik", "un_espectador_con_nombre_largo"], costo: 550 });
 }
 
 // ---------- Conexión con Streamer.bot ----------
@@ -1545,6 +1640,9 @@ if (!MODO_JUGADOR) try {   // v0.5: el modo jugador no habla con Streamer.bot
   zc.alCustom("zonal.pelea.inicio", (d) => empezar(d));
   zc.alCustom("zonal.arena.lanzar", (d) => lanzar(d));   // v0.4
   zc.alCustom("zonal.pelea.cancelar", (d) => { if (pelea && (!d.id || d.id === pelea.id)) { pelea = null; } });
+  zc.alCustom("zonal.arena.inscripcion", (d) => ponerInscripcion(d));   // v0.17
+  zc.alCustom("zonal.arena.estado", (d) => ponerEstadoLiga(d));         // v0.17
+  zc.alCustom("zonal.arena.salir", (d) => sacarLuchador(d));            // v0.17
 } catch (e) { console.warn("[arena] sin conexión con Streamer.bot", e); }
 
 // ---------- v0.5: Sala local (Arena en casa) ----------
@@ -1655,10 +1753,10 @@ let idProyectil = 0;
 function foto() {
   const ev = grabar || [];
   grabar = [];
-  if (!pelea) return { t: "foto", pelea: null, ev };
+  if (!pelea) return { t: "foto", pelea: null, ev, lg: fotoLiga() };   // v0.17: lg = inscripción e interruptor
   const L = pelea.luchadores, ahora = performance.now(), r = (v, k) => Math.round(v * k) / k;
   return {
-    t: "foto", vidas: CFG.vidas, tb: Math.round(temblor), pa: pausa > 0 ? 1 : 0, ev,
+    t: "foto", vidas: CFG.vidas, tb: Math.round(temblor), pa: pausa > 0 ? 1 : 0, ev, lg: fotoLiga(),   // v0.17
     pelea: {
       id: pelea.id, ap: pelea.apuesta, fase: pelea.fase, t: r(pelea.t, 100), reloj: r(pelea.reloj, 10),
       g: pelea.ganador ? L.indexOf(pelea.ganador) : -1,
@@ -1802,6 +1900,7 @@ function recibirDibujo(d) {
 function aplicarFoto(d) {
   const ahora = performance.now();
   if (d.vidas) CFG.vidas = d.vidas;
+  aplicarLiga(d.lg);   // v0.17
   temblor = d.tb || 0;
   pausaEspejo = !!d.pa;
   const fp = d.pelea;
@@ -1891,7 +1990,8 @@ function dibujarEstadoJugador() {
   if (CON_TWITCH && !permisoTwitch) txt += "toca «Entrar con Twitch»";
   else if (!sala.abierta) txt += CON_TWITCH && !NOMBRE_JUGADOR ? "entrando con Twitch…" : "buscando la sala…";
   else if (!sala.arena) txt += "esperando a la Arena…";
-  else if (!pelea) txt += "esperando la próxima pelea…";
+  else if (!liga.abierta && !pelea) txt += "la Arena está cerrada";   // v0.17
+  else if (!pelea) txt += liga.fin > performance.now() ? "inscríbete con !arena en el chat" : "esperando la próxima pelea…";
   else txt += pelea.luchadores.some((f) => f.esMio) ? "¡estás en la pelea!" : "mirando (no estás en esta pelea)";
   ctx.save();
   ctx.font = "600 26px Oswald, 'Arial Narrow', sans-serif"; ctx.textAlign = "right";
