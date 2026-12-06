@@ -2,13 +2,14 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<!-- v0.17.1: acomodo para la escena de Zonal (ACOMODO): el escenario sube 80 px y los recuadros de porcentaje quedan entre su cámara (abajo a la izquierda) y el señor de la baguette (abajo a la derecha). -->
 <!-- v0.17 (D5.1): Liga con inscripciones que manda Streamer.bot (zonal.arena.inscripcion: cuenta regresiva, inscritos y costo), interruptor (zonal.arena.estado: abierta o cerrada) y !salir (zonal.arena.salir). También viajan en la foto para el celular. ?ligaprueba simula una inscripción para probar. -->
 <!-- v0.16: menos lag en el celular: tu luchador camina, salta, baja y empieza sus golpes al instante (predicción) y se corrige suave con las fotos; la Arena avisa qué botones ya recibió (q) para medir el lag. ?lag=300 simula lag para probar; ?sinprediccion la apaga. -->
 <!-- v0.15: el stream de Zonal atrás en el modo jugador (página https, o ?stream para probar): botón 📺 cambia entre fondo oscurecido, ventanita y apagado; se recuerda la elección. -->
 <!-- v0.14: "Entrar con Twitch" en la página pública (sin llave): el permiso queda solo en esta pestaña y se borra de la dirección; el nombre lo da la sala (tu usuario de Twitch). Nombres de hasta 25 letras. -->
 <!-- v0.13: zoom en el modo jugador: dos dedos fuera de los botones (o la rueda del ratón); la cámara sigue a tu luchador; doble toque fuera de los botones = vista completa. v0.12.1: lista para la página pública (https): sin ?sala usa la sala de Cloudflare; la llave también puede ir después de # (no viaja al servidor de la página); sin dibujos de peces locales. v0.12: los dibujos de los avatares viajan por la sala: el jugador los pide ("pide") y la Arena manda en pedazos ("dibujo") solo los de la pelea actual. Así la página pública no guarda ningún dibujo. ?dibujos=sala lo fuerza para probar en casa. v0.11: ESCUDO (mantener L / C, LB-RB-gatillos o el botón ESCUDO): bloquea todo, se gasta y se rompe (queda mareado). v0.10: golpe arriba (arriba + GOLPE), pisotón (abajo + GOLPE en el aire) y barrida (abajo + GOLPE en el piso); ▲ en el celular. v0.9: escenario "piedra": losas delgadas de piedra con pasto (plataformas/*.png); ?escenario=vectores = v0.8.2, ?escenario=viejo = el original. v0.8.2: plataformas a la mitad de alto (mismo largo). v0.8.1: la isla grande es una sola línea de pasto y piedra. v0.8: plataformas e isla de piedra con pasto (piezas en escenario/; ?escenario=viejo = las de antes). v0.7: sala en Cloudflare (?sala=wss://...&llave=...) con "ping" cada 30 s. v0.6: botones táctiles para jugar desde el celular. v0.5: Arena en casa (sala local): la Arena manda "fotos" y recibe botones; ?modo=jugador dibuja y manda botones. v0.4: el público lanza peces, besos y abrazos. v0.3: todos contra todos + control humano. v0.1 (J6.1): prototipo de la Arena del Zonalverso. Pelea automática entre avatares de Stream Avatars. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Zonalverso · Arena v0.17</title>
+<title>Zonalverso · Arena v0.17.1</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -259,17 +260,22 @@ const W = 1920, H = 1080;
 // v0.2: cámara alejada. El mundo mide W/ZOOM x H/ZOOM y se dibuja a escala ZOOM (0.5 = monitos a la mitad)
 const ZOOM = 0.5;
 const MW = W / ZOOM, MH = H / ZOOM, CX = MW / 2;
-const LIMITE = { izq: -60, der: MW + 60, abajo: MH + 180, arriba: -150 };
+// v0.17.1: acomodo para la escena de Zonal, en pixeles de pantalla (1920x1080).
+//   subirEscenario: cuánto sube todo el escenario (piso, plataformas y los bordes de K.O.).
+//   hudIzq / hudDer: entre qué x van los recuadros de porcentaje (izq = borde derecho de la cámara de Zonal; der = donde empieza el señor de la baguette).
+const ACOMODO = { subirEscenario: 80, hudIzq: 520, hudDer: 1640 };
+const SUBIR = ACOMODO.subirEscenario / ZOOM;   // v0.17.1: lo mismo en medidas del mundo
+const LIMITE = { izq: -60, der: MW + 60, abajo: MH + 180 - SUBIR, arriba: -150 - SUBIR };   // v0.17.1: los bordes suben con el escenario (mismo K.O. que antes)
 
 // ---------- Escenario (original del Zonalverso: isla flotante + 3 plataformas) ----------
 // v0.2: isla más ancha y 5 plataformas (medidas del mundo; en pantalla se ven a la mitad)
 const PLATAFORMAS = [
-  { x1: 680, x2: 3160, y: 1600, solida: true, alto: 380 },
-  { x1: 880, x2: 1340, y: 1405, solida: false },
-  { x1: 2500, x2: 2960, y: 1405, solida: false },
-  { x1: 1690, x2: 2150, y: 1220, solida: false },
-  { x1: 1150, x2: 1560, y: 1035, solida: false },
-  { x1: 2280, x2: 2690, y: 1035, solida: false },
+  { x1: 680, x2: 3160, y: 1600 - SUBIR, solida: true, alto: 380 },   // v0.17.1: todas suben SUBIR
+  { x1: 880, x2: 1340, y: 1405 - SUBIR, solida: false },
+  { x1: 2500, x2: 2960, y: 1405 - SUBIR, solida: false },
+  { x1: 1690, x2: 2150, y: 1220 - SUBIR, solida: false },
+  { x1: 1150, x2: 1560, y: 1035 - SUBIR, solida: false },
+  { x1: 2280, x2: 2690, y: 1035 - SUBIR, solida: false },
 ];
 const PISO = PLATAFORMAS[0];
 
@@ -1188,11 +1194,14 @@ function colorDano(d) {
 function dibujarHUD() {
   const lista = pelea.luchadores;
   // v0.3: una tarjeta por luchador; se achican si son muchos
-  const n = lista.length, k = Math.min(1, 1840 / (n * 380));
+  // v0.17.1: caben entre ACOMODO.hudIzq y hudDer; centrados en 960 si se puede, si no recorridos a la derecha de la cámara
+  const libre = ACOMODO.hudDer - ACOMODO.hudIzq;
+  const n = lista.length, k = Math.min(1, (libre + 20) / (n * 380));
   const anchoT = 360 * k, sep = 20 * k, total = n * anchoT + (n - 1) * sep;
+  const x0 = limitar(960 - total / 2, ACOMODO.hudIzq, ACOMODO.hudDer - total);
   lista.forEach((f, i) => {
     ctx.save();
-    ctx.translate(960 - total / 2 + i * (anchoT + sep), 1056 - 108 * k);
+    ctx.translate(x0 + i * (anchoT + sep), 1056 - 108 * k);
     ctx.scale(k, k);
     const x = 0, y = 0, w = 360, h = 108;
     ctx.save();
