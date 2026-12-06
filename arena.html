@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<!-- v0.17.2 (D5.4): luchador sin avatar (o con uno que la Arena no tiene) → avatar de respaldo elegido por su nombre (siempre el mismo para la misma persona). -->
 <!-- v0.17.1: acomodo para la escena de Zonal (ACOMODO): el escenario sube 80 px y los recuadros de porcentaje quedan entre su cámara (abajo a la izquierda) y el señor de la baguette (abajo a la derecha). -->
 <!-- v0.17 (D5.1): Liga con inscripciones que manda Streamer.bot (zonal.arena.inscripcion: cuenta regresiva, inscritos y costo), interruptor (zonal.arena.estado: abierta o cerrada) y !salir (zonal.arena.salir). También viajan en la foto para el celular. ?ligaprueba simula una inscripción para probar. -->
 <!-- v0.16: menos lag en el celular: tu luchador camina, salta, baja y empieza sus golpes al instante (predicción) y se corrige suave con las fotos; la Arena avisa qué botones ya recibió (q) para medir el lag. ?lag=300 simula lag para probar; ?sinprediccion la apaga. -->
@@ -9,7 +10,7 @@
 <!-- v0.14: "Entrar con Twitch" en la página pública (sin llave): el permiso queda solo en esta pestaña y se borra de la dirección; el nombre lo da la sala (tu usuario de Twitch). Nombres de hasta 25 letras. -->
 <!-- v0.13: zoom en el modo jugador: dos dedos fuera de los botones (o la rueda del ratón); la cámara sigue a tu luchador; doble toque fuera de los botones = vista completa. v0.12.1: lista para la página pública (https): sin ?sala usa la sala de Cloudflare; la llave también puede ir después de # (no viaja al servidor de la página); sin dibujos de peces locales. v0.12: los dibujos de los avatares viajan por la sala: el jugador los pide ("pide") y la Arena manda en pedazos ("dibujo") solo los de la pelea actual. Así la página pública no guarda ningún dibujo. ?dibujos=sala lo fuerza para probar en casa. v0.11: ESCUDO (mantener L / C, LB-RB-gatillos o el botón ESCUDO): bloquea todo, se gasta y se rompe (queda mareado). v0.10: golpe arriba (arriba + GOLPE), pisotón (abajo + GOLPE en el aire) y barrida (abajo + GOLPE en el piso); ▲ en el celular. v0.9: escenario "piedra": losas delgadas de piedra con pasto (plataformas/*.png); ?escenario=vectores = v0.8.2, ?escenario=viejo = el original. v0.8.2: plataformas a la mitad de alto (mismo largo). v0.8.1: la isla grande es una sola línea de pasto y piedra. v0.8: plataformas e isla de piedra con pasto (piezas en escenario/; ?escenario=viejo = las de antes). v0.7: sala en Cloudflare (?sala=wss://...&llave=...) con "ping" cada 30 s. v0.6: botones táctiles para jugar desde el celular. v0.5: Arena en casa (sala local): la Arena manda "fotos" y recibe botones; ?modo=jugador dibuja y manda botones. v0.4: el público lanza peces, besos y abrazos. v0.3: todos contra todos + control humano. v0.1 (J6.1): prototipo de la Arena del Zonalverso. Pelea automática entre avatares de Stream Avatars. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Zonalverso · Arena v0.17.1</title>
+<title>Zonalverso · Arena v0.17.2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -392,9 +393,30 @@ let pelea = null;              // pelea en curso
 const cola = [];               // peleas esperando turno
 let particulas = [], textos = [], temblor = 0, pausa = 0, cortina = 0;
 
+// v0.17.2: si alguien llega sin avatar (o con uno que la Arena no tiene dibujado), le toca uno de respaldo.
+// Sale de su nombre: la misma persona recibe siempre el mismo. En una pelea no se repiten.
+function avataresUsables() {
+  return Object.keys(window.ZONAL_AVATARES || {}).filter((k) => { const a = window.ZONAL_AVATARES[k]; return a.caja && a.anim.walk && a.anim.jump; }).sort();
+}
+function ponerAvatarDeRespaldo(lista) {
+  const todos = avataresUsables();
+  if (!todos.length) return lista;
+  const usados = new Set(lista.map((l) => String(l.avatar || "").toLowerCase()));
+  return lista.map((l) => {
+    const clave = String(l.avatar || "").toLowerCase();
+    if (clave && window.ZONAL_AVATARES[clave]) return l;
+    let h = 0;
+    for (const c of String(l.nombre || "").toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    let i = h % todos.length, vueltas = 0;
+    while (usados.has(todos[i]) && vueltas++ < todos.length) i = (i + 1) % todos.length;
+    usados.add(todos[i]);
+    return Object.assign({}, l, { avatar: todos[i] });
+  });
+}
+
 function empezar(datos) {
   if (pelea) { cola.push(datos); return; }
-  const lista = (datos.luchadores || []).slice(0, MAX_LUCHADORES);   // v0.3: hasta 8
+  const lista = ponerAvatarDeRespaldo((datos.luchadores || []).slice(0, MAX_LUCHADORES));   // v0.3: hasta 8; v0.17.2: avatar de respaldo
   if (lista.length < 2) return;
   totalLuchadores = lista.length;
   if (datos.vidas) CFG.vidas = Math.max(1, Number(datos.vidas));
