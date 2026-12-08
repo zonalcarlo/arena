@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<!-- v0.20 (D8.3): medidor discreto en ?modo=jugador (fps, ping y lag visibles para todos en una esquina; tócalo o usa ?medir para ver detalle de dibujo, fotos/s, hueco máx, KB/s y lienzo/DPR). Solo mide, no cambia el juego. -->
 <!-- v0.19 (D6.2): modo espectador visual (toca/clic a un peleador + 3 botones: Pez/Sardina 50 ZP, Beso y Abrazo con contadores en vivo y cooldown 2 s), besos en línea de fuego desde los lados, CARPETA_PECES a zonalverso/ y cupo 8 peleadores + 30 espectadores. -->
 <!-- v0.18 (D8): celular más fácil: stick virtual a la izquierda en vez de ◀ ▶ ▼ ▲ (con ?flechas vuelven las flechas), instrucciones cortas al entrar (botón ?), el video del stream empieza APAGADO (gasta menos datos y batería) y el letrero dice el precio nuevo (1ª gratis, luego 150 +50). -->
 <!-- v0.17.2 (D5.4): luchador sin avatar (o con uno que la Arena no tiene) → avatar de respaldo elegido por su nombre (siempre el mismo para la misma persona). -->
@@ -12,7 +13,7 @@
 <!-- v0.14: "Entrar con Twitch" en la página pública (sin llave): el permiso queda solo en esta pestaña y se borra de la dirección; el nombre lo da la sala (tu usuario de Twitch). Nombres de hasta 25 letras. -->
 <!-- v0.13: zoom en el modo jugador: dos dedos fuera de los botones (o la rueda del ratón); la cámara sigue a tu luchador; doble toque fuera de los botones = vista completa. v0.12.1: lista para la página pública (https): sin ?sala usa la sala de Cloudflare; la llave también puede ir después de # (no viaja al servidor de la página); sin dibujos de peces locales. v0.12: los dibujos de los avatares viajan por la sala: el jugador los pide ("pide") y la Arena manda en pedazos ("dibujo") solo los de la pelea actual. Así la página pública no guarda ningún dibujo. ?dibujos=sala lo fuerza para probar en casa. v0.11: ESCUDO (mantener L / C, LB-RB-gatillos o el botón ESCUDO): bloquea todo, se gasta y se rompe (queda mareado). v0.10: golpe arriba (arriba + GOLPE), pisotón (abajo + GOLPE en el aire) y barrida (abajo + GOLPE en el piso); ▲ en el celular. v0.9: escenario "piedra": losas delgadas de piedra con pasto (plataformas/*.png); ?escenario=vectores = v0.8.2, ?escenario=viejo = el original. v0.8.2: plataformas a la mitad de alto (mismo largo). v0.8.1: la isla grande es una sola línea de pasto y piedra. v0.8: plataformas e isla de piedra con pasto (piezas en escenario/; ?escenario=viejo = las de antes). v0.7: sala en Cloudflare (?sala=wss://...&llave=...) con "ping" cada 30 s. v0.6: botones táctiles para jugar desde el celular. v0.5: Arena en casa (sala local): la Arena manda "fotos" y recibe botones; ?modo=jugador dibuja y manda botones. v0.4: el público lanza peces, besos y abrazos. v0.3: todos contra todos + control humano. v0.1 (J6.1): prototipo de la Arena del Zonalverso. Pelea automática entre avatares de Stream Avatars. -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Zonalverso · Arena v0.19</title>
+<title>Zonalverso · Arena v0.20</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -130,6 +131,25 @@
   #espAviso.err { border-color: #ff5a4a; color: #ffd0ca; }
   #espAviso.ok { border-color: #39ff6a; color: #c8ffd7; }
   #espAviso[hidden] { display: none; }
+  /* v0.20 (D8.3): medidor discreto de rendimiento/red en ?modo=jugador (tocar abre detalle, ?medir lo abre al entrar) */
+  #medidor { position: fixed; right: 1.2vw; top: calc(5.5vh + 6px); z-index: 6;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+    font: 600 clamp(10px, 2.2vh, 13px) 'Share Tech Mono', Consolas, monospace; color: #f3ecff;
+    user-select: none; -webkit-user-select: none; pointer-events: none; }
+  #medidor[hidden] { display: none; }
+  #medidorBtn { pointer-events: auto; cursor: pointer; touch-action: manipulation;
+    background: rgba(12, 7, 22, 0.72); border: 1.5px solid rgba(255, 226, 163, 0.45); border-radius: 999px;
+    color: #f3ecff; font: inherit; padding: 3px 9px; line-height: 1.2; white-space: nowrap; }
+  #medidorBtn:active { transform: scale(0.97); }
+  #medidorDetalle { pointer-events: auto; background: rgba(12, 7, 22, 0.88); border: 1.5px solid rgba(255, 176, 0, 0.55);
+    border-radius: 10px; padding: 6px 10px; min-width: 215px; max-width: 90vw; box-sizing: border-box;
+    font-size: clamp(10px, 2vh, 12px); line-height: 1.35; }
+  #medidorDetalle[hidden] { display: none; }
+  #medidorDetalle .mFila { display: flex; justify-content: space-between; gap: 14px; white-space: nowrap; }
+  #medidorDetalle .mFila span { color: #ffe2a3; }
+  #medidorDetalle .mFila b { color: #fff; font-weight: 700; }
+  #medidorDetalle .mNota { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.14);
+    color: #b7a8d4; font-size: 0.9em; text-align: right; }
   @media (orientation: portrait) {
     html.tactil #girar { display: flex; position: fixed; inset: 0; z-index: 9; align-items: center; justify-content: center; text-align: center;
       background: #141a22; color: #ffe2a3; font: 600 7vw Oswald, 'Arial Narrow', sans-serif; padding: 8vw; }
@@ -195,6 +215,20 @@
   <div class="espInfo">
     <span id="espZp">0 ZP</span>
     <button id="espRefrescar" type="button" title="Actualizar tu munición">↻</button>
+  </div>
+</div>
+<!-- v0.20 (D8.3): medidor discreto de rendimiento y red (visible en ?modo=jugador; tocar abre detalle; ?medir lo abre al entrar) -->
+<div id="medidor" hidden>
+  <button id="medidorBtn" type="button" title="Toca para ver o cerrar el detalle de rendimiento">-- fps · ping -- · lag -- ▾</button>
+  <div id="medidorDetalle" hidden>
+    <div class="mFila"><span>FPS / peor cuadro</span><b id="mFps">--</b></div>
+    <div class="mFila"><span>Dibujo (prom / máx)</span><b id="mDibujo">--</b></div>
+    <div class="mFila"><span>Ping (red ↔ sala)</span><b id="mPing">--</b></div>
+    <div class="mFila"><span>Lag (botón → foto)</span><b id="mLag">--</b></div>
+    <div class="mFila"><span>Fotos/s · hueco máx</span><b id="mFotos">--</b></div>
+    <div class="mFila"><span>Bajada</span><b id="mRed">--</b></div>
+    <div class="mFila"><span>Lienzo · pantalla</span><b id="mPantalla">--</b></div>
+    <div class="mNota">Arena v0.20 · toca arriba para cerrar</div>
   </div>
 </div>
 <!-- v0.14: solo aparece en la página pública sin llave, hasta que entres con Twitch -->
@@ -1641,6 +1675,7 @@ if (TACTIL) {
     if (ev.target && ev.target.closest && ev.target.closest("#streamBoton")) return;   // v0.15: y el botón del stream
     if (ev.target && ev.target.closest && ev.target.closest("#ayudaPanel, #ayudaBoton")) return;   // v0.18: y las instrucciones
     if (ev.target && ev.target.closest && ev.target.closest("#espectadorBar")) return;   // v0.19: y los botones de espectador
+    if (ev.target && ev.target.closest && ev.target.closest("#medidor")) return;   // v0.20: y el medidor discreto
     if (ev.pointerId === stick.dedo) { moverStick(ev.clientX, ev.clientY); repasarDedos(); ev.preventDefault(); return; }   // v0.18
     if (ev.type === "pointerdown" && stickEn(ev)) { empezarStick(ev); repasarDedos(); ev.preventDefault(); return; }
     const antes = dedos.get(ev.pointerId), ahora = botonEn(ev.clientX, ev.clientY);
@@ -1740,16 +1775,19 @@ function leerControlLocal() {
 
 function ciclo(ahora) {
   if (MODO_JUGADOR) {   // v0.5: el jugador no calcula la pelea, solo dibuja lo que manda la Arena
-    const dt = Math.min(0.1, (ahora - ultimo) / 1000);
+    const rawMs = Math.max(0, ahora - ultimo);   // v0.20: duración real del cuadro para el medidor
+    const dt = Math.min(0.1, rawMs / 1000);
     ultimo = ahora;
     mandarBotones();
     if (PREDICCION.activa) registrarBotones(leerBotones(), dt);   // v0.16
     actualizarEspejo(dt);
     actualizarCamara(dt);   // v0.13
     actualizarUiEspectador(ahora);   // v0.19
+    const tDib0 = MEDIDOR.activo ? performance.now() : 0;   // v0.20
     dibujar();
     dibujarLiga();   // v0.17
     dibujarEstadoJugador();
+    if (MEDIDOR.activo) medidorCuadro(ahora, rawMs, performance.now() - tDib0);   // v0.20
     requestAnimationFrame(ciclo);
     return;
   }
@@ -2178,15 +2216,24 @@ function conectarSala() {
     abrio = true; sala.abierta = true; sala.error = "";
     console.log("[arena] sala conectada como", MODO_JUGADOR ? NOMBRE_JUGADOR || "(Twitch)" : "Arena");
     if (!MODO_JUGADOR) sincronizarCupoSala(true);   // v0.19
+    if (MODO_JUGADOR && MEDIDOR.activo) setTimeout(medidorMandarPing, 400);   // v0.20: primera medición rápida de ping
   };
   ws.onclose = () => {
     sala.abierta = false; sala.arena = false; sala.jugadores.clear();
-    if (MODO_JUGADOR) { pelea = null; proyectiles = []; }
+    if (MODO_JUGADOR) { pelea = null; proyectiles = []; pred.medido = false; if (MEDIDOR.activo) medidorResetRed(); }   // v0.20
     if (CON_TWITCH && !abrio) revisarPermisoTwitch();   // v0.14: ¿la sala no nos dejó entrar? quizá venció el permiso
     setTimeout(conectarSala, 3000);   // la sala puede abrirse después: reintenta solo
   };
   ws.onerror = () => {};
   ws.onmessage = (ev) => {
+    if (MODO_JUGADOR && MEDIDOR.activo && typeof ev.data === "string") medidorContarBytes(ev.data.length);   // v0.20
+    if (ev.data === "pong") {   // v0.20: respuesta a "ping" (Cloudflare y sala local v1.2.1)
+      if (MODO_JUGADOR && MEDIDOR.activo) {
+        if (LAG_PRUEBA) setTimeout(medidorRecibirPong, LAG_PRUEBA / 2);
+        else medidorRecibirPong();
+      }
+      return;
+    }
     let d;
     try { d = JSON.parse(ev.data); } catch (e) { return; }
     if (!d || typeof d !== "object") return;
@@ -2296,7 +2343,7 @@ function foto() {
 //   rttInicial: lag supuesto (ms) hasta medirlo · rttMin/rttMax: límites · historialMs: botones que se guardan · suave: qué tan rápido se corrige lo dibujado
 const PREDICCION = { activa: MODO_JUGADOR && !URLP.has("sinprediccion"), rttInicial: 150, rttMin: 20, rttMax: 700, historialMs: 1500, suave: 22 };
 const LAG_PRUEBA = MODO_JUGADOR ? Math.max(0, Number(URLP.get("lag")) || 0) : 0;   // ?lag=300: simula 300 ms de ida y vuelta
-const pred = { rtt: PREDICCION.rttInicial, sec: 0, enviados: new Map(), ack: 0, historial: [] };
+const pred = { rtt: PREDICCION.rttInicial, medido: false, sec: 0, enviados: new Map(), ack: 0, historial: [] };
 function registrarBotones(e, dt) {   // un renglón por cuadro: qué botones había y cuánto duró
   const ahora = performance.now();
   pred.historial.push({ t: ahora, dt, e, q: pred.sec });   // q = último mensaje de botones enviado hasta este cuadro
@@ -2309,6 +2356,7 @@ function medirLag(q) {   // la foto dice el último mensaje de botones que la Ar
   if (salio === undefined) return;
   const muestra = limitar(performance.now() - salio, PREDICCION.rttMin, PREDICCION.rttMax);
   pred.rtt = pred.rtt * 0.8 + muestra * 0.2;
+  pred.medido = true;   // v0.20: distingue lag medido del valor inicial (150 ms)
   for (const k of pred.enviados.keys()) if (k <= q) pred.enviados.delete(k);
 }
 function plataformaBajo(m) {
@@ -2382,10 +2430,10 @@ function recibirComoJugador(d) {
   }
   else if (d.t === "arena") {
     sala.arena = !!d.lista;
-    if (!d.lista) { pelea = null; proyectiles = []; }
+    if (!d.lista) { pelea = null; proyectiles = []; if (MEDIDOR.activo) med.ultimaFoto = 0; }   // v0.20
     else pedirInventarioEsp(true);   // v0.19
   }
-  else if (d.t === "foto") { sala.arena = true; aplicarFoto(d); pedirDibujos(); }
+  else if (d.t === "foto") { sala.arena = true; if (MEDIDOR.activo) medidorFoto(performance.now()); aplicarFoto(d); pedirDibujos(); }   // v0.20
   else if (d.t === "dibujo") recibirDibujo(d);   // v0.12
   else if (d.t === "municion") recibirMunicionJugador(d);   // v0.19 (D6.2)
   else if (d.t === "error") { sala.error = String(d.motivo || "error"); }   // v0.19
@@ -2523,6 +2571,114 @@ function dibujarEstadoJugador() {
   ctx.fillStyle = sala.abierta && sala.arena ? "#39ff6a" : "#ffe2a3"; ctx.fillText(txt, 1896, 44);
   ctx.restore();
 }
+// ---------- v0.20 (D8.3): Medidor discreto en ?modo=jugador (solo mide, no cambia el juego) ----------
+// visible para todos en una esquina; tócalo o entra con ?medir para ver el detalle. ?sinmedir lo oculta.
+const MEDIDOR = {
+  activo: MODO_JUGADOR && !URLP.has("sinmedir"),
+  abiertoAlEntrar: URLP.has("medir"),
+  pingCadaMs: 3000,
+  ventanaMs: 1000,
+};
+const med = {
+  iniciado: false, abierto: MEDIDOR.abiertoAlEntrar, ventanaEn: 0,
+  cuadros: 0, peorCuadro: 0, dibSuma: 0, dibMax: 0,
+  fotos: 0, huecoMax: 0, ultimaFoto: 0, bytes: 0,
+  pingEnviado: 0, ping: null,
+  fps: 0, peorCuadroTxt: 0, dibProm: 0, dibMaxTxt: 0, fotosS: 0, huecoMaxTxt: 0, kbps: 0,
+};
+const medEl = MEDIDOR.activo ? {
+  caja: document.getElementById("medidor"),
+  btn: document.getElementById("medidorBtn"),
+  det: document.getElementById("medidorDetalle"),
+  fps: document.getElementById("mFps"),
+  dibujo: document.getElementById("mDibujo"),
+  ping: document.getElementById("mPing"),
+  lag: document.getElementById("mLag"),
+  fotos: document.getElementById("mFotos"),
+  red: document.getElementById("mRed"),
+  pantalla: document.getElementById("mPantalla"),
+} : null;
+function medidorResetRed() {
+  med.ping = null; med.pingEnviado = 0; med.ultimaFoto = 0;
+  med.fotos = 0; med.huecoMax = 0; med.bytes = 0;
+}
+function medidorContarBytes(n) { med.bytes += n; }
+function medidorFoto(ahora) {
+  med.fotos++;
+  if (med.ultimaFoto > 0) {
+    const hueco = ahora - med.ultimaFoto;
+    if (hueco > med.huecoMax) med.huecoMax = hueco;
+  }
+  med.ultimaFoto = ahora;
+}
+function medidorMandarPing() {
+  if (!MEDIDOR.activo || !(sala.abierta && sala.ws && sala.ws.readyState === 1)) return;
+  const ahora = performance.now(), ws = sala.ws;
+  if (med.pingEnviado > 0 && ahora - med.pingEnviado < MEDIDOR.pingCadaMs * 1.8) return;   // aún esperando el anterior
+  med.pingEnviado = ahora;
+  if (LAG_PRUEBA) setTimeout(() => { if (ws.readyState === 1) ws.send("ping"); }, LAG_PRUEBA / 2);
+  else ws.send("ping");
+}
+function medidorRecibirPong() {
+  if (!med.pingEnviado) return;
+  const primero = med.ping === null;
+  const rtt = Math.max(0, performance.now() - med.pingEnviado);
+  med.pingEnviado = 0;
+  med.ping = rtt;
+  if (primero) medidorPintar();
+}
+function medidorLagActual() {
+  const peleando = !!(pelea && pelea.luchadores.some((f) => f.esMio));
+  return peleando && pred.medido ? Math.round(pred.rtt) : null;
+}
+function medidorPintar() {
+  if (!medEl) return;
+  const pingTxt = med.ping !== null ? Math.round(med.ping) : "—";
+  const lagVal = medidorLagActual();
+  const lagTxt = lagVal !== null ? lagVal : "—";
+  medEl.btn.textContent = `${med.fps} fps · ping ${pingTxt} · lag ${lagTxt} ${med.abierto ? "▴" : "▾"}`;
+  if (!med.abierto) return;
+  medEl.fps.textContent = `${med.fps} fps · ${Math.round(med.peorCuadroTxt)} ms`;
+  medEl.dibujo.textContent = `${med.dibProm.toFixed(1)} / ${med.dibMaxTxt.toFixed(1)} ms`;
+  medEl.ping.textContent = pingTxt === "—" ? "—" : `${pingTxt} ms`;
+  medEl.lag.textContent = lagTxt === "—" ? "— (sin moverte)" : `${lagTxt} ms`;
+  const huecoTxt = med.huecoMaxTxt > 0 ? `${Math.round(med.huecoMaxTxt)} ms` : "—";
+  medEl.fotos.textContent = `${med.fotosS.toFixed(1)}/s · ${huecoTxt}`;
+  medEl.red.textContent = `${med.kbps.toFixed(1)} KB/s`;
+  const dpr = Math.round((window.devicePixelRatio || 1) * 100) / 100;
+  medEl.pantalla.textContent = `${lienzo.width}×${lienzo.height} · ${innerWidth}×${innerHeight} (${dpr}x)`;
+}
+function medidorCuadro(ahora, rawMs, dibMs) {
+  if (!med.iniciado) { med.iniciado = true; med.ventanaEn = ahora; return; }
+  med.cuadros++;
+  if (rawMs > med.peorCuadro) med.peorCuadro = rawMs;
+  med.dibSuma += dibMs;
+  if (dibMs > med.dibMax) med.dibMax = dibMs;
+  const lapso = ahora - med.ventanaEn;
+  if (lapso < MEDIDOR.ventanaMs) return;
+  const seg = lapso / 1000;
+  med.fps = Math.round(med.cuadros / seg);
+  med.peorCuadroTxt = med.peorCuadro;
+  med.dibProm = med.cuadros ? med.dibSuma / med.cuadros : 0;
+  med.dibMaxTxt = med.dibMax;
+  med.fotosS = med.fotos / seg;
+  med.huecoMaxTxt = med.huecoMax;
+  med.kbps = (med.bytes / 1024) / seg;
+  med.ventanaEn = ahora;
+  med.cuadros = 0; med.peorCuadro = 0; med.dibSuma = 0; med.dibMax = 0;
+  med.fotos = 0; med.huecoMax = 0; med.bytes = 0;
+  medidorPintar();
+}
+if (MEDIDOR.activo && medEl) {
+  medEl.caja.hidden = false;
+  medEl.det.hidden = !med.abierto;
+  medEl.btn.addEventListener("click", () => {
+    med.abierto = !med.abierto;
+    medEl.det.hidden = !med.abierto;
+    medidorPintar();
+  });
+}
+
 if (CON_TWITCH) {   // v0.14
   document.getElementById("entrarTwitch").addEventListener("click", entrarConTwitch);
   mostrarPanelTwitch();
@@ -2539,7 +2695,9 @@ if (USAR_SALA) {
     setInterval(mandarPedazoDibujo, DIBUJO.cadaMs);   // v0.12
   }
   // v0.7: en Cloudflare, un "ping" cada 30 s mantiene viva la conexión (lo contesta Cloudflare sin costo)
-  if (/^wss:/.test(direccionSala())) setInterval(() => { if (sala.abierta && sala.ws.readyState === 1) sala.ws.send("ping"); }, 30000);
+  // v0.20: en ?modo=jugador con medidor activo, el ping cada 3 s también mide el tiempo de red (Cloudflare y sala local v1.2.1)
+  if (MODO_JUGADOR && MEDIDOR.activo) setInterval(medidorMandarPing, MEDIDOR.pingCadaMs);
+  else if (/^wss:/.test(direccionSala())) setInterval(() => { if (sala.abierta && sala.ws.readyState === 1) sala.ws.send("ping"); }, 30000);
 }
 
 // ---------- Modo demo ----------
